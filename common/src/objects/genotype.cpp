@@ -200,7 +200,7 @@ void genotype::storeGenotypePosteriorsAndHaplotypes(const std::vector < float > 
 				int32_t new_hs = 0;
 				//H0[l]?_SET32(new_hs,2*(stored_cnt%16)+0):_CLR32(new_hs,2*(stored_cnt%16)+0);
 				//H1[l]?_SET32(new_hs,2*(stored_cnt%16)+1):_CLR32(new_hs,2*(stored_cnt%16)+1);
-				stored_data.emplace_back(l, p0/(p0+p1+p2) + stored_cnt*1.0f, p1/(p0+p1+p2), HP0[2*l+1] < HP1[2*l+1]);
+				stored_data.emplace_back(l, p0/(p0+p1+p2) + stored_cnt*1.0f, p1/(p0+p1+p2) + stored_cnt*1.0f, HP0[2*l+1] < HP1[2*l+1]);
 
 			}
 		}
