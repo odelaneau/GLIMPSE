@@ -140,8 +140,6 @@ void genotype::storeGenotypePosteriorsAndHaplotypes(const std::vector < float > 
 		stored_data[e].gp0 += p0*sc;
 		stored_data[e].gp1 += p1*sc;
 		// Store HS
-		//H0[var_idx]?_SET32(stored_data[e].hs,2*(stored_cnt%16)+0):_CLR32(stored_data[e].hs,2*(stored_cnt%16)+0);
-		//_CLR32(stored_data[e].hs,2*(stored_cnt%16)+1);//just padding
 		stored_data[e].hds = false;
 		//Flag variant as already stored GP/HS
 		flag[var_idx] = true;
@@ -155,10 +153,7 @@ void genotype::storeGenotypePosteriorsAndHaplotypes(const std::vector < float > 
 
 			// Trigger storage
 			if (p0*sc < 0.99999f) {
-				int32_t new_hs = 0;
-				//H0[l]?_SET32(new_hs,2*(stored_cnt%16)+0):_CLR32(new_hs,2*(stored_cnt%16)+0);
-				//_CLR32(new_hs,2*(stored_cnt%16)+1);//just padding
-				stored_data.emplace_back(l, p0*sc + (stored_cnt%16)*1.0f, p1*sc, false);
+				stored_data.emplace_back(l, p0*sc + stored_cnt*1.0f, p1*sc, false);
 			}
 		}
 	}
@@ -180,8 +175,6 @@ void genotype::storeGenotypePosteriorsAndHaplotypes(const std::vector < float > 
 		stored_data[e].gp0 += p0/(p0+p1+p2);
 		stored_data[e].gp1 += p1/(p0+p1+p2);
 		// Store HS
-		//H0[var_idx]?_SET32(stored_data[e].hs,2*(stored_cnt%16)+0):_CLR32(stored_data[e].hs,2*(stored_cnt%16)+0);
-		//H1[var_idx]?_SET32(stored_data[e].hs,2*(stored_cnt%16)+1):_CLR32(stored_data[e].hs,2*(stored_cnt%16)+1);
 		stored_data[e].hds = HP0[2*var_idx+1] < HP1[2*var_idx+1];
 		//Flag variant as already stored GP/HS
 		flag[var_idx] = true;
@@ -197,9 +190,6 @@ void genotype::storeGenotypePosteriorsAndHaplotypes(const std::vector < float > 
 
 			// Trigger storage
 			if (p0/(p0+p1+p2) < 0.99999f) {
-				int32_t new_hs = 0;
-				//H0[l]?_SET32(new_hs,2*(stored_cnt%16)+0):_CLR32(new_hs,2*(stored_cnt%16)+0);
-				//H1[l]?_SET32(new_hs,2*(stored_cnt%16)+1):_CLR32(new_hs,2*(stored_cnt%16)+1);
 				stored_data.emplace_back(l, p0/(p0+p1+p2) + stored_cnt*1.0f, p1/(p0+p1+p2), HP0[2*l+1] < HP1[2*l+1]);
 
 			}
