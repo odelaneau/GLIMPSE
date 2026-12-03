@@ -17,7 +17,7 @@ conda install -c bioconda glimpse-bio
 
 ## Docker
 
-The repository has a `Dockerfile` that builds an image for `linux/amd64` and `linux/arm64` with all the GLIMPSE2 tools, `bcftools`, `bgzip` and `tabix`. The [Docker page](docker/) explains how to build and run it. Images of earlier releases are on [Docker Hub](https://hub.docker.com/r/simrub/glimpse/).
+The repository has a `Dockerfile` that builds an image for `linux/amd64` and `linux/arm64` with all the GLIMPSE2 tools, `bcftools`, `bgzip` and `tabix`. The [Docker page](docker/) explains how to build and run it. Release images are on the [GitHub Container Registry](https://github.com/odelaneau/GLIMPSE/pkgs/container/glimpse) and [Docker Hub](https://hub.docker.com/r/simrub/glimpse/).
 
 ## Build from source
 

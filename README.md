@@ -79,10 +79,10 @@ For detailed instructions including building dependencies from source, see the [
 
 #### Docker image
 
-Images for each release are on [Docker Hub](https://hub.docker.com/r/simrub/glimpse/), for linux/amd64 and linux/arm64. They contain all the GLIMPSE2 tools plus bcftools, bgzip and tabix, and the tags match the release versions:
+Images for each release are on the [GitHub Container Registry](https://github.com/odelaneau/GLIMPSE/pkgs/container/glimpse) and [Docker Hub](https://hub.docker.com/r/simrub/glimpse/), for linux/amd64 and linux/arm64. They contain all the GLIMPSE2 tools plus bcftools, bgzip and tabix, and the tags match the release versions:
 
 ```bash
-docker pull simrub/glimpse:2.1.0
+docker pull ghcr.io/odelaneau/glimpse:2.1.0   # or simrub/glimpse:2.1.0
 docker run --rm -v "$PWD":/data -w /data simrub/glimpse:2.1.0 GLIMPSE2_phase --help
 ```
 

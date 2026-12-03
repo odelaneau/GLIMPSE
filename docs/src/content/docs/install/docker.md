@@ -9,11 +9,14 @@ The amd64 image needs a CPU with AVX2 and FMA; on Linux, `grep -ow -e avx2 -e fm
 
 ## Pull the image
 
-Images for each release are on [Docker Hub](https://hub.docker.com/r/simrub/glimpse/), and the tags match the release versions:
+Images for each release are on the [GitHub Container Registry](https://github.com/odelaneau/GLIMPSE/pkgs/container/glimpse), built and pushed by the repository's `Docker image` workflow when a release is published, and on [Docker Hub](https://hub.docker.com/r/simrub/glimpse/). The tags match the release versions, and `latest` is the most recent release:
 
 ```bash
+docker pull ghcr.io/odelaneau/glimpse:2.1.0
 docker pull simrub/glimpse:2.1.0
 ```
+
+The old `ghcr.io/odelaneau/glimpse/glimpse:1.0.0` image is GLIMPSE 1; do not use it with GLIMPSE2 files.
 
 ## Build the image
 
