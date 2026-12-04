@@ -140,8 +140,11 @@ void call_set::readData(std::vector < std::string > & ftruth, std::vector < std:
 			for (int i = 0 ; i < n_esti_samples_file ; i ++) esti_samples_names_set.insert(sr->readers[1].header->samples[i]);
 
 			// No --samples: take the imputed∩truth intersection 1:1 (truth ID == imputed ID for every row).
+			// readData runs once per --min-tar-gp value, so rebuild the list rather than append to it.
 			if (!options.count("samples"))
 			{
+				subset_samples.clear();
+				subset_samples_truth.clear();
 				for (int i = 0 ; i < n_esti_samples_file ; i ++)
 				{
 					const std::string esti_id = sr->readers[1].header->samples[i];
@@ -214,6 +217,7 @@ void call_set::readData(std::vector < std::string > & ftruth, std::vector < std:
 			n_esti_samples = bcf_hdr_nsamples(hdr_estimated); // = N (imputed rows)
 
 			N=n_esti_samples;
+			samples.clear();
 			samples.reserve(N);
 			for (int i=0; i<N;++i) samples.push_back(std::string(hdr_estimated->samples[i]));
 
