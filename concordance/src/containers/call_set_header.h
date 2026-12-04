@@ -326,8 +326,8 @@ int call_set::getMostLikely(const float gp0, const float gp1, const float gp2, f
 	if (gp1 > gp0 && gp1 > gp2) return 1;
 	if (gp2 > gp0 && gp2 > gp1) return 2;
 
-	//TODO return -1. THIS IS JUST FOR TEST
-	return 0;
+	// tied GPs: no best guess, as for haploid genotypes and in getTruth
+	return -1;
 }
 
 #endif
