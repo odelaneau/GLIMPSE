@@ -81,7 +81,7 @@ struct line_sites {
 struct site_writer {
 	htsFile * fp = nullptr;
 	bcf_hdr_t * hdr = nullptr;
-	std::string label;
+	std::string label, index;
 
 	void open(const std::string & filename, const std::string & mode, int nthreads, bcf_hdr_t * hdr_in, const std::string & _label);
 	void write(bcf1_t * line);

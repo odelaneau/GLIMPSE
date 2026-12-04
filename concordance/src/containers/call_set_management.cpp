@@ -206,6 +206,9 @@ void site_writer::open(const std::string & filename, const std::string & mode, i
 	if (nthreads > 1) hts_set_threads(fp, nthreads);
 	hdr = bcf_hdr_dup(hdr_in);
 	if (bcf_hdr_write(fp, hdr)) vrb.error("Failed to write " + label + " sites header to output file");
+	// CSI index built while writing, saved by close()
+	index = filename + ".csi";
+	if (bcf_idx_init(fp, hdr, 14, index.c_str())) vrb.error("Cannot create the index [" + index + "]");
 }
 
 void site_writer::write(bcf1_t * line) {
@@ -214,10 +217,12 @@ void site_writer::write(bcf1_t * line) {
 
 void site_writer::close() {
 	if (!fp) return;
-	bcf_hdr_destroy(hdr);
-	hdr = nullptr;
+	const int ret_idx = bcf_idx_save(fp);
 	const int ret = hts_close(fp);
 	fp = nullptr;
+	bcf_hdr_destroy(hdr);
+	hdr = nullptr;
+	if (ret_idx) vrb.error("Failed to write the index [" + index + "]");
 	if (ret) vrb.error("Non zero status when closing VCF/BCF file descriptor [" + label + " sites]");
 }
 
