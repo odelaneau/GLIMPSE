@@ -16,6 +16,7 @@ All notable changes to this project are documented in this file.
 
 ### Changes
 
+* GLIMPSE2_concordance: `--out-r2-ci` adds a 95% confidence interval for the dosage r² of each frequency bin or group, in two columns at the end of `*.rsquare.grp.txt.gz` and of the `GCs*AF` rows of `*.error.grp.txt.gz`. It does not assume normally distributed data, so it holds for rare variants, where the usual Fisher interval is far too narrow; see the concordance page for how it is computed and its limits.
 * GLIMPSE2_concordance writes a CSI index (`.csi`) next to each `--out-rej-sites`, `--out-conc-sites` and `--out-disc-sites` BCF, built while the BCF is written.
 * GLIMPSE2_concordance reads the input files once for all `--min-tar-gp` values instead of once per value, e.g. about 2× faster with four values. The output files are unchanged; the log now shows the results of each value one after the other, after the files are read. A value that leaves no imputed genotype to compare now gives a warning and empty results instead of stopping the run, unless no value leaves any (then it is the same error as before).
 

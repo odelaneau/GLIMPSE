@@ -154,7 +154,7 @@ call_set::~call_set() {
 	for (auto & ev : evaluations) close_site_outputs(ev);
 }
 
-void class_stats::allocate(int n_samples, int n_genotype_slots, int n_bins, int P1) {
+void class_stats::allocate(int n_samples, int n_genotype_slots, int n_bins, int P1, bool with_ci) {
 	spl_errors.assign(n_genotype_slots, 0);
 	spl_totals.assign(n_genotype_slots, 0);
 	spl_val_totals.assign(n_genotype_slots, 0);
@@ -167,6 +167,7 @@ void class_stats::allocate(int n_samples, int n_genotype_slots, int n_bins, int 
 	bin_val_totals.assign(P1 * n_bins, 0);
 	bin_filtered.assign(n_bins, 0);
 	bin_r2_ds.assign(n_bins, stats2D());
+	bin_r2_ds_ci.assign(with_ci ? n_bins : 0, stats2D_ci_by_y<3>());
 	bin_r2_gt.assign(n_bins, stats2D());
 	bin_freq.assign(n_bins, stats1D());
 
@@ -188,6 +189,7 @@ void class_stats::add_comparison(int i, int gpos, int bin, int cal_bin, int trut
 	cal_errors[P1 * cal_bin + truth] += is_error;
 	cal_totals[P1 * cal_bin + truth]++;
 	bin_r2_ds[bin].push(ds, truth * 1.0f);
+	if (!bin_r2_ds_ci.empty()) bin_r2_ds_ci[bin].push(ds, truth);
 	bin_r2_gt[bin].push(esti * 1.0f, truth * 1.0f);
 	bin_freq[bin].push(maf);
 	spl_r2_ds[i].push(ds, truth * 1.0f);

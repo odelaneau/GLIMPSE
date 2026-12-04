@@ -43,11 +43,12 @@ struct class_stats {
 	std::vector < unsigned long int > bin_errors, bin_totals, bin_val_totals;
 	std::vector < unsigned long int > bin_filtered;
 	std::vector < stats2D > bin_r2_ds, bin_r2_gt;
+	std::vector < stats2D_ci_by_y<3> > bin_r2_ds_ci;	// --out-r2-ci only: DS r2 with its interval
 	std::vector < stats1D > bin_freq;
 	// Per calibration bin of max(GP): [P1 * bin + genotype]
 	std::vector < unsigned long int > cal_errors, cal_totals;
 
-	void allocate(int n_samples, int n_genotype_slots, int n_bins, int P1);
+	void allocate(int n_samples, int n_genotype_slots, int n_bins, int P1, bool with_ci);
 	// usable validation genotype
 	void add_validation(int gpos, int bin, int truth, int P1);
 	// validation genotype compared with the imputed best guess
@@ -141,7 +142,7 @@ struct record_buffers {
 struct read_options {
 	std::string af_tag;
 	bool gt_validation, gt_target, use_gp_filter, use_alt_af;
-	bool out_r2_per_site, out_rej_sites, out_conc_sites, out_disc_sites;
+	bool out_r2_per_site, out_r2_ci, out_rej_sites, out_conc_sites, out_disc_sites;
 	int nthreads, compression_level;
 };
 
@@ -210,7 +211,7 @@ private:
 	void subset_headers(bcf_srs_t * sr, bcf_hdr_t *& hdr_truth, bcf_hdr_t *& hdr_estimated, const std::string & error_context);
 	void read_ploidy(bcf_hdr_t * hdr_estimated, const std::string & festimated, const std::string & region);
 	void set_allele_count_bins(bcf_srs_t * sr, const std::string & ffrequencies, const std::string & region, const bpo::variables_map & options);
-	void allocate_stats();
+	void allocate_stats(bool with_ci);
 	bool read_frequency(bcf_hdr_t * hdr_f, bcf1_t * line_f, const std::string & af_tag, float & af);
 	int site_bin(bcf_hdr_t * hdr_truth, bcf1_t * line_t, float maf);
 	bool read_site_fields(bcf_hdr_t * hdr_truth, bcf1_t * line_t, bcf_hdr_t * hdr_estimated, bcf1_t * line_e, const read_options & opt);

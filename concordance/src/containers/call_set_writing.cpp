@@ -38,6 +38,13 @@ static double corr(const S & s) {
 	return s.defined() ? s.r() : 0.0;
 }
 
+// 95% interval of r2 as two columns, nan when it cannot be computed
+static void write_r2_interval(std::ostream & fd, const class_stats & s, int b) {
+	if (s.bin_r2_ds_ci.empty()) return;	// without --out-r2-ci
+	const auto [lo, hi] = s.bin_r2_ds_ci[b].r2_interval(0.95);
+	fd << " " << lo << " " << hi;
+}
+
 static double rounded_r2(double r) {
 	return std::round(r * r * 1000000.0)/1000000.0;
 }
@@ -94,7 +101,9 @@ void call_set::writeData(const gp_evaluation & ev) {
 			double rsq_gt = corr(all.bin_r2_gt[b]);
 			double rsq_ds = corr(all.bin_r2_ds[b]);
 			fd4 << b << " " << all.bin_freq[b].size() << " " << all.bin_freq[b].mean();
-			fd4 << " " << rsq_gt*rsq_gt << " " << rsq_ds*rsq_ds << std::endl;
+			fd4 << " " << rsq_gt*rsq_gt << " " << rsq_ds*rsq_ds;
+			write_r2_interval(fd4, all, b);
+			fd4 << std::endl;
 		}
 	} else {
 		vrb.bullet("Rsquare per frequency bin: [" + fout + ".rsquare.grp.txt.gz " + "]");
@@ -104,7 +113,9 @@ void call_set::writeData(const gp_evaluation & ev) {
 			double rsq_ds = all.bin_r2_ds[b].r();
 
 			fd4 << rsquared_str[b] << " " << all.bin_freq[b].size() << " " << all.bin_freq[b].mean();
-			fd4 << " " << rsq_gt*rsq_gt << " " << rsq_ds*rsq_ds << std::endl;
+			fd4 << " " << rsq_gt*rsq_gt << " " << rsq_ds*rsq_ds;
+			write_r2_interval(fd4, all, b);
+			fd4 << std::endl;
 		}
 	}
 	fd4.close();
@@ -167,8 +178,8 @@ void call_set::write_bin_table(output_file & fd, const class_stats & s, const st
 {
 	fd << "#Genotype concordance by allele frequency bin (" << title << ")\n";
 	fd << "#" << label << " ";
-	if (ploidy > 1) fd << "id n_genotypes mean_AF #val_gt_RR #val_gt_RA #val_gt_AA #filtered_gp RR_hom_matches RA_het_matches AA_hom_matches RR_hom_mismatches RA_het_mismatches AA_hom_mismatches RR_hom_mismatches_rate_percent RA_het_mismatches_rate_percent AA_hom_mismatches_rate_percent best_gt_rsquared imputed_ds_rsquared\n";
-	else fd << "id n_genotypes mean_AF #val_gt_R #val_gt_A #filtered_gp R_matches A_matches R_mismatches A_mismatches R_mismatches_rate_percent A_mismatches_rate_percent best_gt_rsquared imputed_ds_rsquared\n";
+	if (ploidy > 1) fd << "id n_genotypes mean_AF #val_gt_RR #val_gt_RA #val_gt_AA #filtered_gp RR_hom_matches RA_het_matches AA_hom_matches RR_hom_mismatches RA_het_mismatches AA_hom_mismatches RR_hom_mismatches_rate_percent RA_het_mismatches_rate_percent AA_hom_mismatches_rate_percent best_gt_rsquared imputed_ds_rsquared" << (s.bin_r2_ds_ci.empty() ? "" : " imputed_ds_rsquared_lower imputed_ds_rsquared_upper") << "\n";
+	else fd << "id n_genotypes mean_AF #val_gt_R #val_gt_A #filtered_gp R_matches A_matches R_mismatches A_mismatches R_mismatches_rate_percent A_mismatches_rate_percent best_gt_rsquared imputed_ds_rsquared" << (s.bin_r2_ds_ci.empty() ? "" : " imputed_ds_rsquared_lower imputed_ds_rsquared_upper") << "\n";
 
 	const int P1 = ploidy + 1;
 	for (int b = 0 ; b < L ; b++)
@@ -185,6 +196,7 @@ void call_set::write_bin_table(output_file & fd, const class_stats & s, const st
 		}
 		fd << std::setprecision(6) << std::fixed << rounded_r2(corr(s.bin_r2_gt[b])) << " ";
 		fd << std::setprecision(6) << std::fixed << rounded_r2(corr(s.bin_r2_ds[b]));
+		write_r2_interval(fd, s, b);
 		fd << std::endl;
 	}
 }

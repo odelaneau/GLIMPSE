@@ -63,6 +63,7 @@ void call_set::readData(std::vector < std::string > & ftruth, std::vector < std:
 	opt.use_gp_filter = options.count("min-tar-gp");
 	opt.use_alt_af = options.count("use-alt-af");
 	opt.out_r2_per_site = options.count("out-r2-per-site");
+	opt.out_r2_ci = options.count("out-r2-ci");
 	opt.out_rej_sites = options.count("out-rej-sites");
 	opt.out_conc_sites = options.count("out-conc-sites");
 	opt.out_disc_sites = options.count("out-disc-sites");
@@ -111,7 +112,7 @@ void call_set::readData(std::vector < std::string > & ftruth, std::vector < std:
 			for (int i=0; i<N;++i) samples.push_back(std::string(hdr_estimated->samples[i]));
 			read_ploidy(hdr_estimated, festimated[f], region[f]);
 			if (options.count("allele-counts") || options.count("ac-bins")) set_allele_count_bins(sr, ffrequencies[f], region[f], options);
-			allocate_stats();
+			allocate_stats(opt.out_r2_ci);
 
 			assert(n_diploid+n_haploid==N);
 			std::string pl1  = n_haploid!=1? "s" : "";
@@ -421,11 +422,11 @@ void call_set::set_allele_count_bins(bcf_srs_t * sr, const std::string & ffreque
 	if (itmp) free(itmp);
 }
 
-void call_set::allocate_stats()
+void call_set::allocate_stats(bool with_ci)
 {
 	const int n_bins = L > 0 ? L : rsquared_str.size();
 	for (auto & ev : evaluations)
-		for (auto & s : ev.stats) s.allocate(N, 3*n_diploid + 2*n_haploid, n_bins, ploidy + 1);
+		for (auto & s : ev.stats) s.allocate(N, 3*n_diploid + 2*n_haploid, n_bins, ploidy + 1, with_ci);
 }
 
 // AF of the site from --af-tag, or else INFO/AC / INFO/AN. False if none is there.

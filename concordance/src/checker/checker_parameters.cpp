@@ -53,6 +53,9 @@ void checker::declare_options() {
 			("min-val-dp", bpo::value<int>(), "Minimum coverage in validation data. If FORMAT/DP is missing and --min-val-dp > 0, the program exits with an error. [set to zero to have no filter if using --gt-val]")
 			("min-tar-gp", bpo::value< std::vector < float > >()->multitoken(), "Minimum GP probabilities to be used as a filter. By default it looks at the GP field to specify the filter, but will try to use FORMAT/PL if gt-tar option is specified. Leave empty if no filter is used.")
 			("out-r2-per-site", "Output r2 at each site.")
+			// --out-r2-ci costs only a few percent of run time (stats2D_ci_by_y), so the interval could
+			// become the default and the option go.
+			("out-r2-ci", "Add the 95% confidence interval of the dosage r2 of each frequency bin or group: two columns at the end of *.rsquare.grp.txt.gz and of the GCs*AF rows of *.error.grp.txt.gz.")
 			("out-rej-sites", "Output the sites not used for the concordance: no genotype could be compared (not a biallelic SNP or indel, no frequency bin or group, missing fields, or every genotype rejected).")
 			("out-conc-sites", "Output the sites where every compared target genotype is concordant with the truth.")
 			("out-disc-sites", "Output the sites where at least one compared target genotype is discordant with the truth.")
@@ -195,6 +198,7 @@ void checker::verbose_options() {
 			vrb.bullet("#min-tar-gp       : " + stb.str(tmp.size()));
 	}
 	vrb.bullet("Output r2 per site: " + no_yes[options.count("out-r2-per-site")]);
+	if (options.count("out-r2-ci")) vrb.bullet("r2 conf. interval : YES");
 	vrb.bullet("Output rej. sites : " + no_yes[options.count("out-rej-sites")]);
 	vrb.bullet("Output conc sites : " + no_yes[options.count("out-conc-sites")]);
 	vrb.bullet("Output disc sites : " + no_yes[options.count("out-disc-sites")]);
