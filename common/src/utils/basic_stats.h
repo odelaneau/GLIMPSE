@@ -26,119 +26,54 @@
 #ifndef _BASIC_STATS_H
 #define _BASIC_STATS_H
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
 #include <vector>
 #include <utils/checksum_utils.h>
 
+// Pearson r of (x, y) pairs, updated one pair at a time (Welford, in double).
+// Values are shifted by the first pair so that data far from 0 keep their digits.
+// r() is NaN when undefined: fewer than two pairs, or x or y constant.
 class stats2D {
-protected:
-	unsigned long int m_n;
-	double m_oldMx, m_newMx;
-	double m_oldSx, m_newSx;
-	double m_oldMy, m_newMy;
-	double m_oldSy, m_newSy;
-	double m_oldC, m_newC;
+	std::uint64_t n = 0;
+	double shift_x = 0.0, shift_y = 0.0;	// first pair
+	double mean_x = 0.0, mean_y = 0.0;		// of the shifted values
+	double ss_x = 0.0, ss_y = 0.0;			// sums of squared deviations from the mean
+	double co_xy = 0.0;						// sum of products of the deviations
 
 public:
+	void clear() { *this = stats2D(); }
 
-	stats2D() {
-		m_n = 0;
-		m_oldMx = 0; m_newMx = 0;
-		m_oldMy = 0; m_newMy = 0;
-		m_oldSx = 0; m_newSx = 0;
-		m_oldSy = 0; m_newSy = 0;
-		m_oldC = 0; m_newC = 0;
+	void push(double x, double y) {
+		if (n == 0) { shift_x = x; shift_y = y; }
+		x -= shift_x;
+		y -= shift_y;
+		const double dx = x - mean_x;	// deviations from the previous means
+		const double dy = y - mean_y;
+		n++;
+		const double inv_n = 1.0 / n;
+		mean_x += dx * inv_n;
+		mean_y += dy * inv_n;
+		ss_x += dx * (x - mean_x);
+		ss_y += dy * (y - mean_y);
+		co_xy += dx * (y - mean_y);
 	}
 
-	void clear() {
-		m_n = 0;
-		m_oldMx = 0; m_newMx = 0;
-		m_oldMy = 0; m_newMy = 0;
-		m_oldSx = 0; m_newSx = 0;
-		m_oldSy = 0; m_newSy = 0;
-		m_oldC = 0; m_newC = 0;
-	}
+	std::uint64_t size() const { return n; }
+	double meanX() const { return shift_x + mean_x; }
+	double meanY() const { return shift_y + mean_y; }
+	double varX() const { return n > 1 ? ss_x / (n - 1) : 0.0; }
+	double varY() const { return n > 1 ? ss_y / (n - 1) : 0.0; }
+	bool variesX() const { return n > 1 && ss_x > 0.0; }
+	bool variesY() const { return n > 1 && ss_y > 0.0; }
+	bool defined() const { return variesX() && variesY(); }
 
-	template <class T>
-	void push(T x, T y) {
-		m_n++;
-		if (m_n == 1) {
-			m_oldMx = m_newMx = x;
-			m_oldMy = m_newMy = y;
-			m_oldSx = m_oldSy = 0.0;
-			m_oldC = m_newC = 0.0;
-		} else {
-			m_newMy = m_oldMy + (y - m_oldMy)/m_n;
-			m_newC = m_oldC + (x - m_oldMx) * (y - m_newMy);
-			m_newMx = m_oldMx + (x - m_oldMx)/m_n;
-			m_newSx = m_oldSx + (x - m_oldMx)*(x - m_newMx);
-			m_newSy = m_oldSy + (y - m_oldMy)*(y - m_newMy);
-
-			m_oldC = m_newC;
-			m_oldMx = m_newMx;
-            m_oldSx = m_newSx;
-            m_oldMy = m_newMy;
-            m_oldSy = m_newSy;
-		}
-	}
-
-	unsigned long int size() const {
-		return m_n;
-	}
-
-	double meanX() const {
-		return (m_n > 0) ? m_newMx : 0.0;
-	}
-
-	double meanY() const {
-		return (m_n > 0) ? m_newMy : 0.0;
-	}
-
-	double varX() const {
-		return ( (m_n > 1) ? m_newSx/(m_n-1) : 0.0 );
-	}
-
-	double varY() const {
-		return ( (m_n > 1) ? m_newSy/(m_n-1) : 0.0 );
-	}
-
-	double sdX() const {
-		return sqrt( varX() );
-	}
-
-	double sdY() const {
-		return sqrt( varY() );
-	}
-
-	bool sdNAx() const {
-		return !(m_n > 1 && m_newSx >0);
-	}
-
-	bool sdNAy() const {
-		return !(m_n > 1 && m_newSy >0);
-	}
-
-	double corrXY() const {
-		const double sdx = (m_n > 1 && m_newSx >0) ? sdX() : 1e-10;
-		const double sdy = (m_n > 1 && m_newSy >0) ? sdY() : 1e-10;
-
-		return ( (m_n > 0) ? (m_newC/((m_n-1)*sdx*sdy)) : 0.0 );
-	}
-
-	double corrXY_square() const {
-		const double sdx = (m_n > 1 && m_newSx >0) ? sdX() : 1e-10;
-		const double sdy = (m_n > 1 && m_newSy >0) ? sdY() : 1e-10;
-		const double r = (m_n > 0) ? (m_newC/((m_n-1)*sdx*sdy)) : 0.0;
-		return ( r*r );
-	}
-
-	double getSE95() const {
-		const double k = 2.0;
-		const double R2 = corrXY_square();
-		const double SE = (m_n > 2) ? sqrt((4*R2*((1-R2)*(1-R2))*((m_n-k-1)*(m_n-k-1)))/((m_n*m_n-1)*(m_n + 3))) : 0.0;
-		return SE;
-		//CI == 0.95:
-        //upper = R2 + 2*SE
-        //lower = R2 - 2*SE
+	// NaN when undefined, clamped to [-1, 1] against rounding
+	double r() const {
+		if (!defined()) return std::numeric_limits<double>::quiet_NaN();
+		return std::clamp(co_xy / (std::sqrt(ss_x) * std::sqrt(ss_y)), -1.0, 1.0);
 	}
 };
 

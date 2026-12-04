@@ -30,6 +30,121 @@
 
 #define N_BIN_CAL 100
 
+// Statistics are kept for all variants, and separately for SNPs and indels.
+enum variant_class { VC_ALL = 0, VC_SNP = 1, VC_INDEL = 2, N_VARIANT_CLASSES = 3 };
+
+// Concordance and r2 for one variant class, summed over all --input lines. P1 = ploidy + 1.
+struct class_stats {
+	// Per sample: counts by [ind2gpos[i] + genotype], filtered and r2 by [i]
+	std::vector < unsigned long int > spl_errors, spl_totals, spl_val_totals;
+	std::vector < unsigned long int > spl_filtered;
+	std::vector < stats2D > spl_r2_ds, spl_r2_gt;
+	// Per AF bin or group: counts by [P1 * bin + genotype], the rest by [bin]
+	std::vector < unsigned long int > bin_errors, bin_totals, bin_val_totals;
+	std::vector < unsigned long int > bin_filtered;
+	std::vector < stats2D > bin_r2_ds, bin_r2_gt;
+	std::vector < stats1D > bin_freq;
+	// Per calibration bin of max(GP): [P1 * bin + genotype]
+	std::vector < unsigned long int > cal_errors, cal_totals;
+
+	void allocate(int n_samples, int n_genotype_slots, int n_bins, int P1);
+	// usable validation genotype
+	void add_validation(int gpos, int bin, int truth, int P1);
+	// validation genotype compared with the imputed best guess
+	void add_comparison(int i, int gpos, int bin, int cal_bin, int truth, int esti, float ds, float maf, int P1);
+	// imputed genotype removed by --min-tar-gp
+	void add_filtered(int i, int bin);
+};
+
+// Log counts for one --input line and one GP filter
+struct line_summary {
+	unsigned long int n_sites_validated = 0;   // sites with >= 1 compared genotype
+	unsigned long int n_sites_all_validated = 0;
+	unsigned long int n_sites_validated_class[N_VARIANT_CLASSES] = {};
+	unsigned long int n_compared[N_VARIANT_CLASSES] = {};
+	unsigned long int n_errors[N_VARIANT_CLASSES] = {};
+	// Rejected genotypes by getTruth / getMostLikely code: [1] for -1 ... [5] for -5
+	unsigned long int truth_rejected[6] = {};
+	unsigned long int esti_rejected[6] = {};
+};
+
+// Log counts for one --input line, the same for every GP filter
+struct line_sites {
+	unsigned long int n_sites = 0;           // biallelic SNPs and indels in the three files
+	unsigned long int n_no_bin = 0;          // no AF bin or group
+	unsigned long int n_unusable = 0;        // missing or malformed fields
+	unsigned long int n_not_biallelic = 0;
+	bool nan_reported = false;
+};
+
+// BCF for --out-rej-sites, --out-conc-sites or --out-disc-sites (header of the frequency file)
+struct site_writer {
+	htsFile * fp = nullptr;
+	bcf_hdr_t * hdr = nullptr;
+	std::string label, index;
+
+	void open(const std::string & filename, const std::string & mode, int nthreads, bcf_hdr_t * hdr_in, const std::string & _label);
+	void write(bcf1_t * line);
+	void close();
+};
+
+// Result of one site for one GP filter. Per-site outputs: rejected if no genotype was
+// compared, else discordant if a compared genotype is, else concordant.
+struct site_outcome {
+	long int n_concordant = 0, n_discordant = 0, n_compared = 0;
+};
+
+// Statistics and outputs for one --min-tar-gp value
+struct gp_evaluation {
+	float gp_filter = 0.0f;
+	std::string out_prefix;
+	class_stats stats[N_VARIANT_CLASSES];
+	line_summary summary;                    // reset for each --input line
+	unsigned long int n_sites_validated = 0; // over all --input lines
+	stats2D r2_site;                         // DS r2 of the current site
+	std::unique_ptr < output_file > r2_sites;
+	site_writer rejected_sites, concordant_sites, discordant_sites;
+};
+
+// Samples compared, as the name and index arrays of bcf_hdr_subset / bcf_subset
+struct sample_subset {
+	// imputed: N samples
+	char ** esti_names = nullptr;
+	int n_esti = 0;
+	int * esti_imap = nullptr;
+	// validation: K <= N distinct samples (imputed samples can share one with --samples)
+	char ** truth_names = nullptr;
+	int n_truth = 0;
+	int * truth_imap = nullptr;
+
+	void clear();
+	~sample_subset() { clear(); }
+};
+
+// HTSlib buffers, reused across records
+struct record_buffers {
+	int * truth = nullptr; int n_truth_arr = 0;  // validation PL, or GT with --gt-val
+	int * dp = nullptr; int n_dp_arr = 0;
+	int * esti_gt = nullptr; int n_esti_gt_arr = 0;
+	float * esti_ds = nullptr; int n_esti_ds_arr = 0;
+	float * esti_gp = nullptr; int n_esti_gp_arr = 0;
+	int * esti_pl = nullptr; int n_esti_pl_arr = 0; // target PL, only with --gt-tar --min-tar-gp
+	float * af = nullptr; int n_af_arr = 0;
+	int * itmp = nullptr; int n_itmp_arr = 0;
+	// values per sample in the current record
+	int n_truth = 0, n_dp = 0, n_esti_gt = 0, n_esti_ds = 0, n_esti_gp = 0;
+
+	~record_buffers();
+};
+
+// Command line options used by readData
+struct read_options {
+	std::string af_tag;
+	bool gt_validation, gt_target, use_gp_filter, use_alt_af;
+	bool out_r2_per_site, out_rej_sites, out_conc_sites, out_disc_sites;
+	int nthreads, compression_level;
+};
+
 class call_set {
 public:
 	// Sample IDs [N] & Bins [L]
@@ -43,8 +158,8 @@ public:
 	// with identical values during readData initialisation.
 	std::vector < std::string > subset_samples_truth;
 	// For each row i of subset_samples, the column index within the truth-subset
-	// FORMAT arrays (e.g. dp_arr_t[imputed_to_truth_col[i]],
-	// pl_arr_t[ploidy_t_record * imputed_to_truth_col[i]]). Multiple imputed
+	// FORMAT arrays (e.g. dp[imputed_to_truth_col[i]],
+	// truth[ploidy_t_record * imputed_to_truth_col[i]]). Multiple imputed
 	// rows share a column when they alias the same truth sample.
 	std::vector < int > imputed_to_truth_col;
 
@@ -56,84 +171,17 @@ public:
 	std::vector< int > ind2gpos;
 	int n_haploid = 0, 	n_diploid = 0, ploidy = 0;
 
-	// Per sample concordance [3xN]
-	std::vector < unsigned long int > genotype_spl_errors_all;
-	std::vector < unsigned long int > genotype_spl_totals_all;
-	std::vector < unsigned long int > genotype_val_spl_totals_all;
-
-	std::vector < unsigned long int > genotype_spl_errors_snps;
-	std::vector < unsigned long int > genotype_spl_totals_snps;
-	std::vector < unsigned long int > genotype_val_spl_totals_snps;
-
-	std::vector < unsigned long int > genotype_spl_errors_indels;
-	std::vector < unsigned long int > genotype_spl_totals_indels;
-	std::vector < unsigned long int > genotype_val_spl_totals_indels;
-
-	std::vector < unsigned long int > filtered_gp_spl_all;
-	std::vector < unsigned long int > filtered_gp_spl_snps;
-	std::vector < unsigned long int > filtered_gp_spl_indels;
-
-	// Per bin concordance [3xL]
-	std::vector < unsigned long int > genotype_bin_errors_all;
-	std::vector < unsigned long int > genotype_bin_totals_all;
-	std::vector < unsigned long int > genotype_val_bin_totals_all;
-
-	std::vector < unsigned long int > genotype_bin_errors_snps;
-	std::vector < unsigned long int > genotype_bin_totals_snps;
-	std::vector < unsigned long int > genotype_val_bin_totals_snps;
-
-	std::vector < unsigned long int > genotype_bin_errors_indels;
-	std::vector < unsigned long int > genotype_bin_totals_indels;
-	std::vector < unsigned long int > genotype_val_bin_totals_indels;
-
-	std::vector < unsigned long int > filtered_gp_bin_all;
-	std::vector < unsigned long int > filtered_gp_bin_snps;
-	std::vector < unsigned long int > filtered_gp_bin_indels;
-
-	// Concordance for calibration [100]
-	std::vector < unsigned long int > genotype_cal_errors_all;
-	std::vector < unsigned long int > genotype_cal_totals_all;
-
-	std::vector < unsigned long int > genotype_cal_errors_snps;
-	std::vector < unsigned long int > genotype_cal_totals_snps;
-
-	std::vector < unsigned long int > genotype_cal_errors_indels;
-	std::vector < unsigned long int > genotype_cal_totals_indels;
-
-	// R2 per bin
-	std::vector < std::string > rsquared_str;
-
-	std::vector < stats2D > rsquared_bin_ds_all;
-	std::vector < stats2D > rsquared_bin_gt_all;
-	std::vector < stats1D > frequency_bin_all;
-
-	std::vector < stats2D > rsquared_bin_ds_snps;
-	std::vector < stats2D > rsquared_bin_gt_snps;
-	std::vector < stats1D > frequency_bin_snps;
-
-	std::vector < stats2D > rsquared_bin_ds_indels;
-	std::vector < stats2D > rsquared_bin_gt_indels;
-	std::vector < stats1D > frequency_bin_indels;
-
 	// R2 per group
+	std::vector < std::string > rsquared_str;
 	int n_fields_in_group_files;
 	std::map < std::string, std::pair < int, bool > > site2grp;
 
-	// R2 per sample: from DS and GT
-	std::vector < stats2D > rsquared_spl_ds_all;
-	std::vector < stats2D > rsquared_spl_gt_all;
-
-	std::vector < stats2D > rsquared_spl_ds_snps;
-	std::vector < stats2D > rsquared_spl_gt_snps;
-
-	std::vector < stats2D > rsquared_spl_ds_indels;
-	std::vector < stats2D > rsquared_spl_gt_indels;
+	// One per GP threshold
+	std::vector < gp_evaluation > evaluations;
 
 	//
 	call_set ();
 	~call_set();
-
-	void write_record(htsFile *out_fd, bcf_hdr_t * out_hdr, bcf_hdr_t * hdr_in, bcf1_t *line);
 
 	//
 	void initialize(std::vector < double >,double, int); //bins
@@ -148,21 +196,43 @@ public:
 	int getTruth(float, float, float, int, int);
 	int getMostLikely(const float , const float , const float, const float);
 	int getMostLikely(const float , const float , const float , const float, const int, const float);
-	int getMostLikelyGT(int, float, int);
 	int getCalibrationBin(float , float , float );
 
 	//
-	void readData(std::vector < std::string > &, std::vector < std::string > &, std::vector < std::string > &, std::vector < std::string > &, bpo::variables_map&, const float gp_filter, const std::string out_filename);
-	void writeData(std::string);
+	// Reads the input files once for all GP filters; the outputs of gp_filters[t] start with out_prefixes[t].
+	void readData(std::vector < std::string > &, std::vector < std::string > &, std::vector < std::string > &, std::vector < std::string > &, bpo::variables_map&, const std::vector < float > & gp_filters, const std::vector < std::string > & out_prefixes);
+	void writeData(const gp_evaluation & ev);
 
-	//
-	void computeRsquaredPerBin(std::string output);
-	void computeRsquaredPerBinPerSample(std::string output);
+private:
+	// Reading steps (call_set_reading.cpp)
+	void open_inputs(bcf_srs_t * sr, const std::array < std::string, 3 > & fnames, const read_options & opt);
+	void select_samples(bcf_srs_t * sr, const std::string & ftruth, const std::string & festimated, bool from_samples_file);
+	void subset_headers(bcf_srs_t * sr, bcf_hdr_t *& hdr_truth, bcf_hdr_t *& hdr_estimated, const std::string & error_context);
+	void read_ploidy(bcf_hdr_t * hdr_estimated, const std::string & festimated, const std::string & region);
+	void set_allele_count_bins(bcf_srs_t * sr, const std::string & ffrequencies, const std::string & region, const bpo::variables_map & options);
+	void allocate_stats();
+	bool read_frequency(bcf_hdr_t * hdr_f, bcf1_t * line_f, const std::string & af_tag, float & af);
+	int site_bin(bcf_hdr_t * hdr_truth, bcf1_t * line_t, float maf);
+	bool read_site_fields(bcf_hdr_t * hdr_truth, bcf1_t * line_t, bcf_hdr_t * hdr_estimated, bcf1_t * line_e, const read_options & opt);
+	void read_truth(bool gt_validation, bool flip);
+	void read_estimates(const read_options & opt, bool flip, line_sites & sites);
+	void evaluate_site(gp_evaluation & ev, int line_type, int bin, float maf, site_outcome & outcome);
+	void write_site_r2(gp_evaluation & ev, bcf_hdr_t * hdr_f, bcf1_t * line_f, bcf1_t * line_e, float maf);
+	void open_site_outputs(gp_evaluation & ev, bcf_hdr_t * hdr_f, const read_options & opt, bool first_line);
+	void close_site_outputs(gp_evaluation & ev);
+	void print_line_summary(const gp_evaluation & ev, const line_sites & sites, const read_options & opt, bool any_validated);
 
-	void computeConcordancePerBIN(std::string output);
-	void concordanceOverall(std::string output);
-	void concordancePerIndividual(std::string output);
-	void computeCalibration(std::string output);
+	// Writing steps (call_set_writing.cpp)
+	void write_sample_table(output_file & fd, const class_stats & s, const std::string & title, const std::string & label);
+	void write_bin_table(output_file & fd, const class_stats & s, const std::string & title, const std::string & label);
+	void write_calibration_table(output_file & fd, const class_stats & s, const std::string & title, const std::string & label);
+
+	sample_subset subset;
+	record_buffers buf;
+	// Values at the current site
+	std::vector < float > GLs, GPs;   // by ind2gpos[i] + genotype
+	std::vector < float > DSs;        // by sample
+	std::vector < int > GTs, DPs;     // by sample
 };
 
 // Bin b holds max(GP) in [b/N_BIN_CAL, (b+1)/N_BIN_CAL), the range writeData labels it with; the
@@ -228,9 +298,10 @@ int call_set::getFrequencyBin(float prob) {
 
 inline
 int call_set::getMostLikely(const float gp0, const float gp1, const float ds, const float gp_filter) {
-	if (ds < 0.0f && ds > 1.0f + 1e-7) return -2;
 	if (gp0 < 0.0f || gp0 > 1.0f + 1e-7) return -3;
 	if (gp1 < 0.0f || gp1 > 1.0f + 1e-7) return -3;
+	// after the GP checks, so that a missing genotype (GPs and DS set to -1) counts as a missing GP
+	if (!(ds >= 0.0f && ds <= 1.0f + 1e-7)) return -2;
 
 	if (std::max(gp0, gp1) < gp_filter) return -4;
 
@@ -244,10 +315,10 @@ inline
 int call_set::getMostLikely(const float gp0, const float gp1, const float gp2, float ds, const int ploidy, const float gp_filter) {
 	if (ploidy == 1) return getMostLikely(gp0,gp1,ds, gp_filter);
 
-	if (ds < 0.0f && ds > 2.0f + 1e-7) return -2;
 	if (gp0 < 0.0f || gp0 > 1.0f + 1e-7) return -3;
 	if (gp1 < 0.0f || gp1 > 1.0f + 1e-7) return -3;
 	if (gp2 < 0.0f || gp2 > 1.0f + 1e-7) return -3;
+	if (!(ds >= 0.0f && ds <= 2.0f + 1e-7)) return -2;
 
 	if (std::max({gp0, gp1, gp2}) < gp_filter) return -4;
 
@@ -255,17 +326,8 @@ int call_set::getMostLikely(const float gp0, const float gp1, const float gp2, f
 	if (gp1 > gp0 && gp1 > gp2) return 1;
 	if (gp2 > gp0 && gp2 > gp1) return 2;
 
-	//TODO return -1. THIS IS JUST FOR TEST
-	return 0;
-}
-
-inline
-int call_set::getMostLikelyGT(int gt, float ds, int ploidy)
-{
-	if (ds < 0.0f && ds > ((float) ploidy) + 1e-7) return -2;
-	if (gt < 0) return -3;
-	return gt;
-
+	// tied GPs: no best guess, as for haploid genotypes and in getTruth
+	return -1;
 }
 
 #endif

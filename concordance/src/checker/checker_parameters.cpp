@@ -25,6 +25,7 @@
 
 #include "../../versions/versions.h"
 #include <checker/checker_header.h>
+#include <unistd.h>
 
 void checker::declare_options() {
 	bpo::options_description opt_base ("Basic options");
@@ -52,9 +53,9 @@ void checker::declare_options() {
 			("min-val-dp", bpo::value<int>(), "Minimum coverage in validation data. If FORMAT/DP is missing and --min-val-dp > 0, the program exits with an error. [set to zero to have no filter if using --gt-val]")
 			("min-tar-gp", bpo::value< std::vector < float > >()->multitoken(), "Minimum GP probabilities to be used as a filter. By default it looks at the GP field to specify the filter, but will try to use FORMAT/PL if gt-tar option is specified. Leave empty if no filter is used.")
 			("out-r2-per-site", "Output r2 at each site.")
-			("out-rej-sites", "Output sites where that cannot be used for the concordance.")
-			("out-conc-sites", "Output sites where all target genotypes are concordant with the truth.")
-			("out-disc-sites", "Output sites where at least one target genotype is diconcordant with the truth.")
+			("out-rej-sites", "Output the sites not used for the concordance: no genotype could be compared (not a biallelic SNP or indel, no frequency bin or group, missing fields, or every genotype rejected).")
+			("out-conc-sites", "Output the sites where every compared target genotype is concordant with the truth.")
+			("out-disc-sites", "Output the sites where at least one compared target genotype is discordant with the truth.")
 			("groups", bpo::value< std::string >(), "Alternative to frequency bins: group bins are user defined, provided in a file.");
 
 	bpo::options_description opt_output ("Output files");
@@ -99,6 +100,26 @@ void checker::check_options() {
 
 	if (options["threads"].as < int > () < 1)
 		vrb.error("Number of threads is a strictly positive number.");
+
+	if (options.count("bins"))
+	{
+		const std::vector < double > bins = options["bins"].as < std::vector < double > > ();
+		if (bins.size() < 2) vrb.error("--bins needs at least two values (the edges of one bin).");
+		for (int b = 1 ; b < bins.size() ; b ++)
+			if (!(bins[b] > bins[b-1])) vrb.error("--bins must be in increasing order: " + stb.str(bins[b-1]) + " is followed by " + stb.str(bins[b]) + ".");
+	}
+	if (options.count("ac-bins"))
+	{
+		const std::vector < int > ac_bins = options["ac-bins"].as < std::vector < int > > ();
+		for (int b = 0 ; b < ac_bins.size() ; b ++)
+			if (ac_bins[b] <= 0 || (b > 0 && ac_bins[b] <= ac_bins[b-1])) vrb.error("--ac-bins must be positive allele counts in increasing order.");
+	}
+
+	// Check now rather than after reading everything
+	const std::string out = options["output"].as < std::string > ();
+	const std::string::size_type slash = out.find_last_of('/');
+	const std::string out_dir = slash == std::string::npos ? "." : (slash == 0 ? "/" : out.substr(0, slash));
+	if (access(out_dir.c_str(), W_OK) != 0) vrb.error("Cannot write the output files: directory [" + out_dir + "] does not exist or is not writable.");
 
 	const int compression_level = options["compression-level"].as < int > ();
 	if (compression_level < 0 || compression_level > 9)

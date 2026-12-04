@@ -71,6 +71,7 @@ void call_set::initialize(std::string fgrps, double _T, int _D) {
 	//Read site2groups
 	std::string buffer;
 	input_file fd (fgrps);
+	if (fd.fail()) vrb.error("Cannot open the groups file [" + fgrps + "]");
 	std::vector < std::string > tokens;
 	std::map < std::string, std::pair < int, bool > > :: iterator itG;
 	rsquared_str.clear();
@@ -112,6 +113,7 @@ void call_set::setTargets(std::string fsamples) {
 	use_subset_samples=true;
 	std::string buffer;
 	input_file fd (fsamples);
+	if (fd.fail()) vrb.error("Cannot open the samples file [" + fsamples + "]");
 	std::vector < std::string > tokens;
 	// Map imputed-id -> truth-id. Used to detect duplicate imputed rows that
 	// disagree on the truth-side alias.
@@ -148,14 +150,96 @@ void call_set::setTargets(std::string fsamples) {
 	if (subset_samples.size()==0) vrb.error("No sample found in the samples file (--samples).");
 }
 
-void call_set::write_record(htsFile *out_fd, bcf_hdr_t * out_hdr, bcf_hdr_t * hdr_in, bcf1_t *line)
-{
-	//bcf_update_format(out_hdr, line, "GT", NULL, 0, BCF_HT_INT);
-	if (bcf_write(out_fd, out_hdr, line) ) vrb.error("Failed to write the record output to file");
+call_set::~call_set() {
+	for (auto & ev : evaluations) close_site_outputs(ev);
 }
 
-call_set::~call_set() {
+void class_stats::allocate(int n_samples, int n_genotype_slots, int n_bins, int P1) {
+	spl_errors.assign(n_genotype_slots, 0);
+	spl_totals.assign(n_genotype_slots, 0);
+	spl_val_totals.assign(n_genotype_slots, 0);
+	spl_filtered.assign(n_samples, 0);
+	spl_r2_ds.assign(n_samples, stats2D());
+	spl_r2_gt.assign(n_samples, stats2D());
 
+	bin_errors.assign(P1 * n_bins, 0);
+	bin_totals.assign(P1 * n_bins, 0);
+	bin_val_totals.assign(P1 * n_bins, 0);
+	bin_filtered.assign(n_bins, 0);
+	bin_r2_ds.assign(n_bins, stats2D());
+	bin_r2_gt.assign(n_bins, stats2D());
+	bin_freq.assign(n_bins, stats1D());
+
+	cal_errors.assign(P1 * N_BIN_CAL, 0);
+	cal_totals.assign(P1 * N_BIN_CAL, 0);
+}
+
+void class_stats::add_validation(int gpos, int bin, int truth, int P1) {
+	spl_val_totals[gpos + truth]++;
+	bin_val_totals[P1 * bin + truth]++;
+}
+
+void class_stats::add_comparison(int i, int gpos, int bin, int cal_bin, int truth, int esti, float ds, float maf, int P1) {
+	const int is_error = (truth != esti);
+	spl_errors[gpos + truth] += is_error;
+	spl_totals[gpos + truth]++;
+	bin_errors[P1 * bin + truth] += is_error;
+	bin_totals[P1 * bin + truth]++;
+	cal_errors[P1 * cal_bin + truth] += is_error;
+	cal_totals[P1 * cal_bin + truth]++;
+	bin_r2_ds[bin].push(ds, truth * 1.0f);
+	bin_r2_gt[bin].push(esti * 1.0f, truth * 1.0f);
+	bin_freq[bin].push(maf);
+	spl_r2_ds[i].push(ds, truth * 1.0f);
+	spl_r2_gt[i].push(esti * 1.0f, truth * 1.0f);
+}
+
+void class_stats::add_filtered(int i, int bin) {
+	spl_filtered[i]++;
+	bin_filtered[bin]++;
+}
+
+void site_writer::open(const std::string & filename, const std::string & mode, int nthreads, bcf_hdr_t * hdr_in, const std::string & _label) {
+	label = _label;
+	fp = hts_open(filename.c_str(), mode.c_str());
+	if (!fp) vrb.error("Cannot create output file [" + filename + "]");
+	if (nthreads > 1) hts_set_threads(fp, nthreads);
+	hdr = bcf_hdr_dup(hdr_in);
+	if (bcf_hdr_write(fp, hdr)) vrb.error("Failed to write " + label + " sites header to output file");
+	// CSI index built while writing, saved by close()
+	index = filename + ".csi";
+	if (bcf_idx_init(fp, hdr, 14, index.c_str())) vrb.error("Cannot create the index [" + index + "]");
+}
+
+void site_writer::write(bcf1_t * line) {
+	if (bcf_write(fp, hdr, line)) vrb.error("Failed to write the record output to file");
+}
+
+void site_writer::close() {
+	if (!fp) return;
+	const int ret_idx = bcf_idx_save(fp);
+	const int ret = hts_close(fp);
+	fp = nullptr;
+	bcf_hdr_destroy(hdr);
+	hdr = nullptr;
+	if (ret_idx) vrb.error("Failed to write the index [" + index + "]");
+	if (ret) vrb.error("Non zero status when closing VCF/BCF file descriptor [" + label + " sites]");
+}
+
+void sample_subset::clear() {
+	for (int i = 0; i < n_esti; i++) free(esti_names[i]);
+	for (int i = 0; i < n_truth; i++) free(truth_names[i]);
+	free(esti_names); free(esti_imap);
+	free(truth_names); free(truth_imap);
+	esti_names = truth_names = nullptr;
+	esti_imap = truth_imap = nullptr;
+	n_esti = n_truth = 0;
+}
+
+record_buffers::~record_buffers() {
+	free(truth); free(dp);
+	free(esti_gt); free(esti_ds); free(esti_gp); free(esti_pl);
+	free(af); free(itmp);
 }
 
 

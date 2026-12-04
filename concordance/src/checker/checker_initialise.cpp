@@ -52,45 +52,62 @@ void checker::read_files_and_initialise() {
 	std::vector < std::string > vec_regi, vec_true, vec_esti, vec_freq;
 	input_file fd (options["input"].as < std::string > ());
 	if (fd.fail()) vrb.error("Cannot open input file: " + options["input"].as < std::string > () + "");
+	int line_number = 0;
 	while (getline(fd, buffer, '\n'))
 	{
-		if (stb.split(buffer, tokens) == 4)
-		{
-			vec_regi.push_back(tokens[0]);
-			vec_freq.push_back(tokens[1]);
-			vec_true.push_back(tokens[2]);
-			vec_esti.push_back(tokens[3]);
-		}
+		line_number ++;
+		if (!buffer.empty() && buffer.back() == '\r') buffer.pop_back();
+		const std::string::size_type first = buffer.find_first_not_of(" \t");
+		if (first == std::string::npos || buffer[first] == '#') continue;
+		if (stb.split(buffer, tokens) != 4)
+			vrb.error("Line " + stb.str(line_number) + " of [" + options["input"].as < std::string > () + "] does not have 4 columns (region, frequencies, validation, imputed): " + buffer);
+		vec_regi.push_back(tokens[0]);
+		vec_freq.push_back(tokens[1]);
+		vec_true.push_back(tokens[2]);
+		vec_esti.push_back(tokens[3]);
 	}
 	if (vec_esti.size()) vrb.bullet(stb.str(vec_esti.size()) + " sets of files detected");
 	else vrb.error("No set of files detected in: " + options["input"].as < std::string > () + "");
 
+	// One evaluation per --min-tar-gp value, all done in one pass over the files
 	std::string out_filename = options["output"].as < std::string > ();
-	if (options.count("min-tar-gp"))
+	std::vector < float > gp_filters;
+	std::vector < std::string > out_prefixes;
+	std::vector < float > gp_given;
+	if (options.count("min-tar-gp")) gp_given = options["min-tar-gp"].as < std::vector <float> > ();
+	for (float gp_filter : gp_given)
 	{
-		std::vector<float> gp_filters;
-		if (options.count("min-tar-gp")) gp_filters = options["min-tar-gp"].as < std::vector <float> > ();
-		if (gp_filters.size() == 0) gp_filters.push_back(0.0f);
-
-		for (int i=0; i< gp_filters.size(); ++i)
+		const std::string gp_filter_str = stb.str(gp_filter);
+		if (gp_filter < 0 || gp_filter > 1) vrb.error("Values in the --min-tar-gp format must be defined in the range [0-1]. Found value: " + gp_filter_str);
+		const std::string prefix = out_filename + "_GPfilt_" + gp_filter_str;
+		// The output names keep 6 significant digits, so two values can share them.
+		auto same = std::find(out_prefixes.begin(), out_prefixes.end(), prefix);
+		if (same != out_prefixes.end())
 		{
-			float gp_filter = gp_filters[i];
-			std::string gp_filter_str = stb.str(gp_filter);
-			if (gp_filter < 0 || gp_filter > 1) vrb.error("Values in the --min-tar-gp format must be defined in the range [0-1]. Found value: " + gp_filter_str);
-
-			vrb.title("--- Concordance with GP filter " + gp_filter_str + " started ---");
-			D.readData(vec_true, vec_esti, vec_freq, vec_regi, options, gp_filter, out_filename + "_GPfilt_" + gp_filter_str);
-			write_files_and_finalise("_GPfilt_" + gp_filter_str);
-			vrb.title("--- Concordance with GP filter " + gp_filter_str + " finished - running time = " + stb.str(tac.rel_time()*1.0/1000, 2) + " seconds");
+			const float other = gp_filters[same - out_prefixes.begin()];
+			if (other != gp_filter) vrb.error("--min-tar-gp values " + stb.str(other, 9) + " and " + stb.str(gp_filter, 9) + " would write the same output files [" + prefix + "*].");
+			vrb.warning("--min-tar-gp " + gp_filter_str + " is given more than once; using it once.");
+			continue;
 		}
+		gp_filters.push_back(gp_filter);
+		out_prefixes.push_back(prefix);
 	}
-	else
+	if (options.count("min-tar-gp") && gp_given.empty())
 	{
-		vrb.title("--- Concordance started ---");
-		D.readData(vec_true, vec_esti, vec_freq, vec_regi, options, 0, out_filename);
-		write_files_and_finalise();
-		vrb.title("--- Concordance finished - running time = " + stb.str(tac.rel_time()*1.0/1000, 2) + " seconds");
+		gp_filters.push_back(0.0f);
+		out_prefixes.push_back(out_filename + "_GPfilt_0");
 	}
+	if (gp_filters.empty())
+	{
+		gp_filters.push_back(0.0f);
+		out_prefixes.push_back(out_filename);
+	}
+
+	if (!options.count("min-tar-gp")) vrb.title("--- Concordance started ---");
+	else vrb.title("--- Concordance with GP filter" + std::string(gp_filters.size() > 1 ? "s " : " ") + stb.str(gp_filters) + " started ---");
+	D.readData(vec_true, vec_esti, vec_freq, vec_regi, options, gp_filters, out_prefixes);
+	write_files_and_finalise();
+	vrb.title("--- Concordance finished - running time = " + stb.str(tac.rel_time()*1.0/1000, 2) + " seconds");
 	//step2: Measure overall running time
 	vrb.title("Total running time = " + stb.str(tac.abs_time()) + " seconds");
 

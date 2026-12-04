@@ -7,8 +7,21 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Changes to output
+
+* GLIMPSE2_concordance: `--out-rej-sites`, `--out-conc-sites` and `--out-disc-sites` classify each site by the genotypes that were compared: rejected when none was, discordant when one compared genotype is, concordant otherwise. Each site of the overlap is now in exactly one file. Before, a single rejected or GP-filtered genotype put a site in the rejected file even though it was used, so with many samples or a GP filter nearly every site was "rejected" and the other two files were almost empty. Single-sample runs are unchanged.
+* GLIMPSE2_concordance: a diploid imputed genotype whose highest GPs are tied no longer counts as a homozygous REF call; it is counted under "no unique best-guess genotype" and left out of the concordance and r², as haploid genotypes already were. This was rare in practice (3 of 349,056 genotypes in the tutorial).
+* GLIMPSE2_concordance: `--out-r2-per-site` writes `NA` as the r² of a site where it cannot be measured: fewer than two compared genotypes (before: `-nan` for one, e.g. every site of a single-sample run, and `0.000000` for none), or validation genotypes that are all the same, as at most rare sites (before: `0.000000`, which read as a failed imputation). A site with varying validation genotypes and constant dosages still gets 0. In the other tables an r² over a single genotype is now 0, like an empty bin, instead of `-nan`, and a group with no genotype of one kind has an error rate of 0 instead of `-nan`.
+* GLIMPSE2_concordance: an imputed FORMAT/DS outside [0, ploidy], or NaN, is now rejected and counted as a malformed DS; the check never fired before.
+
+### Changes
+
+* GLIMPSE2_concordance writes a CSI index (`.csi`) next to each `--out-rej-sites`, `--out-conc-sites` and `--out-disc-sites` BCF, built while the BCF is written.
+* GLIMPSE2_concordance reads the input files once for all `--min-tar-gp` values instead of once per value, e.g. about 2× faster with four values. The output files are unchanged; the log now shows the results of each value one after the other, after the files are read. A value that leaves no imputed genotype to compare now gives a warning and empty results instead of stopping the run, unless no value leaves any (then it is the same error as before).
+
 ### Fixes
 
+* GLIMPSE2_concordance checks its options and files before reading: an output directory that does not exist or is not writable (which made it crash after reading everything), a `--samples` or `--groups` file that cannot be opened, `--bins` with fewer than two values or not in increasing order, `--ac-bins` not increasing, and `--input` lines without four columns (previously skipped without a message; blank lines and lines starting with `#` are still skipped) now stop with a clear error.
 * GLIMPSE2_concordance: with several `--min-tar-gp` values and no `--samples` file, every threshold after the first stopped with `Duplicate sample name` (a regression in 2.1.0, [#353](https://github.com/odelaneau/GLIMPSE/issues/353)). Results for the first threshold, and runs with `--samples`, were not affected.
 
 ## v2.1.0
