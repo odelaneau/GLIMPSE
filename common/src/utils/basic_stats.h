@@ -26,121 +26,130 @@
 #ifndef _BASIC_STATS_H
 #define _BASIC_STATS_H
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <utility>
 #include <vector>
 #include <utils/checksum_utils.h>
 
-class stats2D {
-protected:
-	unsigned long int m_n;
-	double m_oldMx, m_newMx;
-	double m_oldSx, m_newSx;
-	double m_oldMy, m_newMy;
-	double m_oldSy, m_newSy;
-	double m_oldC, m_newC;
+// Quantile of the standard normal distribution for p in (0, 1), to double precision: Newton's
+// method on std::erfc, which converges from 0 on either side.
+inline double normal_quantile(double p) {
+	const double sqrt_2 = 1.4142135623730951, sqrt_2pi = 2.5066282746310002;
+	double z = 0.0;
+	for (int i = 0 ; i < 100 ; i ++) {
+		const double step = (0.5 * std::erfc(-z / sqrt_2) - p) / (std::exp(-0.5 * z * z) / sqrt_2pi);
+		z -= step;
+		if (std::abs(step) <= 1e-15 * std::max(1.0, std::abs(z))) break;
+	}
+	return z;
+}
+
+// Pearson r of (x, y) pairs, updated one pair at a time (Welford, in double).
+// Values are shifted by the first pair so that data far from 0 keep their digits.
+// r() is NaN when undefined: fewer than two pairs, or x or y constant.
+// basic_stats2D<true> also keeps the 3rd and 4th order co-moments, for r_interval().
+template <bool with_interval>
+class basic_stats2D {
+	std::uint64_t n = 0;
+	double shift_x = 0.0, shift_y = 0.0;	// first pair
+	double mean_x = 0.0, mean_y = 0.0;		// of the shifted values
+	double ss_x = 0.0, ss_y = 0.0;			// sums of squared deviations from the mean
+	double co_xy = 0.0;						// sum of products of the deviations
+	// with_interval: sums of dx^j dy^k (deviations from the means) for j + k = 3 and 4
+	double m30 = 0.0, m21 = 0.0, m12 = 0.0, m03 = 0.0;
+	double m40 = 0.0, m31 = 0.0, m22 = 0.0, m13 = 0.0, m04 = 0.0;
+
+	// 3rd and 4th order co-moments, expanded around the new means. dx, dy: deviations from the
+	// old means; m: pairs before this one; u, v: shifts of the means; a, b: deviations of the new
+	// pair. Order 4 first, as it reads the order 3 sums; order 3 reads the order 2 sums, which
+	// push() updates after.
+	void push_higher(double dx, double dy, double m, double inv_n) {
+		const double u = -dx * inv_n, v = -dy * inv_n, a = dx * m * inv_n, b = dy * m * inv_n;
+		const double u2 = u * u, u3 = u2 * u, u4 = u3 * u, v2 = v * v, v3 = v2 * v, v4 = v3 * v;
+		const double a2 = a * a, a3 = a2 * a, a4 = a3 * a, b2 = b * b, b3 = b2 * b, b4 = b3 * b;
+		m40 += a4 + u4 * m + 6.0 * u2 * ss_x + 4.0 * u * m30;
+		m31 += a3 * b + u3 * v * m + 3.0 * u2 * co_xy + 3.0 * u * v * ss_x + 3.0 * u * m21 + v * m30;
+		m22 += a2 * b2 + u2 * v2 * m + u2 * ss_y + 4.0 * u * v * co_xy + 2.0 * u * m12 + v2 * ss_x + 2.0 * v * m21;
+		m13 += a * b3 + u * v3 * m + 3.0 * u * v * ss_y + u * m03 + 3.0 * v2 * co_xy + 3.0 * v * m12;
+		m04 += b4 + v4 * m + 6.0 * v2 * ss_y + 4.0 * v * m03;
+		m30 += a3 + u3 * m + 3.0 * u * ss_x;
+		m21 += a2 * b + u2 * v * m + 2.0 * u * co_xy + v * ss_x;
+		m12 += a * b2 + u * v2 * m + u * ss_y + 2.0 * v * co_xy;
+		m03 += b3 + v3 * m + 3.0 * v * ss_y;
+	}
 
 public:
+	void clear() { *this = basic_stats2D(); }
 
-	stats2D() {
-		m_n = 0;
-		m_oldMx = 0; m_newMx = 0;
-		m_oldMy = 0; m_newMy = 0;
-		m_oldSx = 0; m_newSx = 0;
-		m_oldSy = 0; m_newSy = 0;
-		m_oldC = 0; m_newC = 0;
+	void push(double x, double y) {
+		if (n == 0) { shift_x = x; shift_y = y; }
+		x -= shift_x;
+		y -= shift_y;
+		const double dx = x - mean_x;	// deviations from the previous means
+		const double dy = y - mean_y;
+		const double inv_n = 1.0 / (n + 1);
+		if constexpr (with_interval) push_higher(dx, dy, static_cast<double>(n), inv_n);
+		n++;
+		mean_x += dx * inv_n;
+		mean_y += dy * inv_n;
+		ss_x += dx * (x - mean_x);
+		ss_y += dy * (y - mean_y);
+		co_xy += dx * (y - mean_y);
 	}
 
-	void clear() {
-		m_n = 0;
-		m_oldMx = 0; m_newMx = 0;
-		m_oldMy = 0; m_newMy = 0;
-		m_oldSx = 0; m_newSx = 0;
-		m_oldSy = 0; m_newSy = 0;
-		m_oldC = 0; m_newC = 0;
+	std::uint64_t size() const { return n; }
+	double meanX() const { return shift_x + mean_x; }
+	double meanY() const { return shift_y + mean_y; }
+	double varX() const { return n > 1 ? ss_x / (n - 1) : 0.0; }
+	double varY() const { return n > 1 ? ss_y / (n - 1) : 0.0; }
+	bool variesX() const { return n > 1 && ss_x > 0.0; }
+	bool variesY() const { return n > 1 && ss_y > 0.0; }
+	bool defined() const { return variesX() && variesY(); }
+
+	// NaN when undefined, clamped to [-1, 1] against rounding
+	double r() const {
+		if (!defined()) return std::numeric_limits<double>::quiet_NaN();
+		return std::clamp(co_xy / (std::sqrt(ss_x) * std::sqrt(ss_y)), -1.0, 1.0);
 	}
 
-	template <class T>
-	void push(T x, T y) {
-		m_n++;
-		if (m_n == 1) {
-			m_oldMx = m_newMx = x;
-			m_oldMy = m_newMy = y;
-			m_oldSx = m_oldSy = 0.0;
-			m_oldC = m_newC = 0.0;
-		} else {
-			m_newMy = m_oldMy + (y - m_oldMy)/m_n;
-			m_newC = m_oldC + (x - m_oldMx) * (y - m_newMy);
-			m_newMx = m_oldMx + (x - m_oldMx)/m_n;
-			m_newSx = m_oldSx + (x - m_oldMx)*(x - m_newMx);
-			m_newSy = m_oldSy + (y - m_oldMy)*(y - m_newMy);
-
-			m_oldC = m_newC;
-			m_oldMx = m_newMx;
-            m_oldSx = m_newSx;
-            m_oldMy = m_newMy;
-            m_oldSy = m_newSy;
-		}
+	// Interval of r: Fisher's z, with the standard error of r from the sample moments (delta
+	// method) instead of 1/sqrt(n-3), which is far too narrow for genotypes. NaN when r is
+	// undefined or n < 4.
+	std::pair<double, double> r_interval(double level = 0.95) const {
+		static_assert(with_interval, "r_interval needs basic_stats2D<true> (stats2D_ci)");
+		const double nan = std::numeric_limits<double>::quiet_NaN();
+		if (!defined() || n < 4 || !(level > 0.0 && level < 1.0)) return {nan, nan};
+		const double rho = r();
+		if (1.0 - std::abs(rho) < 1e-9) return {rho, rho};	// r is +-1 up to rounding
+		// standardised moments rho_jk = (M_jk / n) / (sd_x^j sd_y^k), with sd from M_20 / n
+		const double nn = static_cast<double>(n);
+		const double sx2 = ss_x / nn, sy2 = ss_y / nn, sx = std::sqrt(sx2), sy = std::sqrt(sy2);
+		const double r40 = m40 / nn / (sx2 * sx2);
+		const double r04 = m04 / nn / (sy2 * sy2);
+		const double r22 = m22 / nn / (sx2 * sy2);
+		const double r31 = m31 / nn / (sx2 * sx * sy);
+		const double r13 = m13 / nn / (sx * sy2 * sy);
+		// n Var(r) = E[(zx zy - r (zx^2 + zy^2) / 2)^2], a mean of squares: >= 0 up to rounding
+		const double var_r = std::max(0.0, (rho * rho / 4.0 * (r40 + r04 + 2.0 * r22) - rho * (r31 + r13) + r22) / nn);
+		const double q = normal_quantile(0.5 + level / 2.0);
+		const double z = std::atanh(rho), half = q * std::sqrt(var_r) / (1.0 - rho * rho);
+		return {std::tanh(z - half), std::tanh(z + half)};
 	}
 
-	unsigned long int size() const {
-		return m_n;
-	}
-
-	double meanX() const {
-		return (m_n > 0) ? m_newMx : 0.0;
-	}
-
-	double meanY() const {
-		return (m_n > 0) ? m_newMy : 0.0;
-	}
-
-	double varX() const {
-		return ( (m_n > 1) ? m_newSx/(m_n-1) : 0.0 );
-	}
-
-	double varY() const {
-		return ( (m_n > 1) ? m_newSy/(m_n-1) : 0.0 );
-	}
-
-	double sdX() const {
-		return sqrt( varX() );
-	}
-
-	double sdY() const {
-		return sqrt( varY() );
-	}
-
-	bool sdNAx() const {
-		return !(m_n > 1 && m_newSx >0);
-	}
-
-	bool sdNAy() const {
-		return !(m_n > 1 && m_newSy >0);
-	}
-
-	double corrXY() const {
-		const double sdx = (m_n > 1 && m_newSx >0) ? sdX() : 1e-10;
-		const double sdy = (m_n > 1 && m_newSy >0) ? sdY() : 1e-10;
-
-		return ( (m_n > 0) ? (m_newC/((m_n-1)*sdx*sdy)) : 0.0 );
-	}
-
-	double corrXY_square() const {
-		const double sdx = (m_n > 1 && m_newSx >0) ? sdX() : 1e-10;
-		const double sdy = (m_n > 1 && m_newSy >0) ? sdY() : 1e-10;
-		const double r = (m_n > 0) ? (m_newC/((m_n-1)*sdx*sdy)) : 0.0;
-		return ( r*r );
-	}
-
-	double getSE95() const {
-		const double k = 2.0;
-		const double R2 = corrXY_square();
-		const double SE = (m_n > 2) ? sqrt((4*R2*((1-R2)*(1-R2))*((m_n-k-1)*(m_n-k-1)))/((m_n*m_n-1)*(m_n + 3))) : 0.0;
-		return SE;
-		//CI == 0.95:
-        //upper = R2 + 2*SE
-        //lower = R2 - 2*SE
+	// Interval of r2, from the interval of r (from 0 when it includes 0)
+	std::pair<double, double> r2_interval(double level = 0.95) const {
+		const auto [lo, hi] = r_interval(level);
+		if (std::isnan(lo)) return {lo, hi};
+		if (lo <= 0.0 && hi >= 0.0) return {0.0, std::max(lo * lo, hi * hi)};
+		return {std::min(lo * lo, hi * hi), std::max(lo * lo, hi * hi)};
 	}
 };
+
+using stats2D = basic_stats2D<false>;		// r only
+using stats2D_ci = basic_stats2D<true>;		// r and its confidence interval
 
 // Code taken from there: https://www.johndcook.com/blog/standard_deviation/ and there: https://en.wikipedia.org/wiki/Algorithms_for_calculating_variance
 class stats1D {

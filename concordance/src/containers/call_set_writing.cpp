@@ -32,9 +32,10 @@ static const std::array < std::pair < variant_class, std::string >, 3 > table_cl
 }};
 static const std::array < std::string, N_VARIANT_CLASSES > class_code = {"V", "S", "I"};
 
-// corrXY divides by n - 1: with a single value it gives NaN. Treat it like an empty bin (0).
-static double corr(const stats2D & s) {
-	return s.size() > 1 ? s.corrXY() : 0.0;
+// r of a table cell, 0 when undefined (empty, a single genotype, or no variation)
+template <class S>
+static double corr(const S & s) {
+	return s.defined() ? s.r() : 0.0;
 }
 
 static double rounded_r2(double r) {
@@ -99,8 +100,8 @@ void call_set::writeData(const gp_evaluation & ev) {
 		vrb.bullet("Rsquare per frequency bin: [" + fout + ".rsquare.grp.txt.gz " + "]");
 		for (int b = 0 ; b < rsquared_str.size() ; b++)
 		{
-			double rsq_gt = (all.bin_r2_gt[b].sdNAx() || all.bin_r2_gt[b].sdNAy()) ? std::numeric_limits<double>::quiet_NaN() : all.bin_r2_gt[b].corrXY();
-			double rsq_ds = (all.bin_r2_ds[b].sdNAx() || all.bin_r2_ds[b].sdNAy()) ? std::numeric_limits<double>::quiet_NaN() : all.bin_r2_ds[b].corrXY();
+			double rsq_gt = all.bin_r2_gt[b].r();	// NaN when undefined
+			double rsq_ds = all.bin_r2_ds[b].r();
 
 			fd4 << rsquared_str[b] << " " << all.bin_freq[b].size() << " " << all.bin_freq[b].mean();
 			fd4 << " " << rsq_gt*rsq_gt << " " << rsq_ds*rsq_ds << std::endl;
