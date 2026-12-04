@@ -25,6 +25,7 @@
 
 #include "../../versions/versions.h"
 #include <checker/checker_header.h>
+#include <unistd.h>
 
 void checker::declare_options() {
 	bpo::options_description opt_base ("Basic options");
@@ -99,6 +100,26 @@ void checker::check_options() {
 
 	if (options["threads"].as < int > () < 1)
 		vrb.error("Number of threads is a strictly positive number.");
+
+	if (options.count("bins"))
+	{
+		const std::vector < double > bins = options["bins"].as < std::vector < double > > ();
+		if (bins.size() < 2) vrb.error("--bins needs at least two values (the edges of one bin).");
+		for (int b = 1 ; b < bins.size() ; b ++)
+			if (!(bins[b] > bins[b-1])) vrb.error("--bins must be in increasing order: " + stb.str(bins[b-1]) + " is followed by " + stb.str(bins[b]) + ".");
+	}
+	if (options.count("ac-bins"))
+	{
+		const std::vector < int > ac_bins = options["ac-bins"].as < std::vector < int > > ();
+		for (int b = 0 ; b < ac_bins.size() ; b ++)
+			if (ac_bins[b] <= 0 || (b > 0 && ac_bins[b] <= ac_bins[b-1])) vrb.error("--ac-bins must be positive allele counts in increasing order.");
+	}
+
+	// Check now rather than after reading everything
+	const std::string out = options["output"].as < std::string > ();
+	const std::string::size_type slash = out.find_last_of('/');
+	const std::string out_dir = slash == std::string::npos ? "." : (slash == 0 ? "/" : out.substr(0, slash));
+	if (access(out_dir.c_str(), W_OK) != 0) vrb.error("Cannot write the output files: directory [" + out_dir + "] does not exist or is not writable.");
 
 	const int compression_level = options["compression-level"].as < int > ();
 	if (compression_level < 0 || compression_level > 9)

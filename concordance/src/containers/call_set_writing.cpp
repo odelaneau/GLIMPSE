@@ -44,11 +44,13 @@ void call_set::writeData(const gp_evaluation & ev) {
 	// [1] Concordance per sample
 	vrb.bullet("Concordance per sample: [" + fout + ".error.spl.txt.gz]");
 	output_file fd1 (fout + ".error.spl.txt.gz");
+	if (fd1.fail()) vrb.error("Cannot create output file [" + fout + ".error.spl.txt.gz]");
 	for (auto & c : table_classes) write_sample_table(fd1, ev.stats[c.first], c.second, "GCs" + class_code[c.first]);
 	fd1.close();
 
 	// [2] Concordance per bin
 	fd1.open(fout + ".error.grp.txt.gz");
+	if (fd1.fail()) vrb.error("Cannot create output file [" + fout + ".error.grp.txt.gz]");
 	if (L > 0)
 	{
 		vrb.bullet("Concordance by frequency bin: [" + fout + ".error.grp.txt.gz]");
@@ -72,11 +74,13 @@ void call_set::writeData(const gp_evaluation & ev) {
 	// [3] Calibration
 	vrb.bullet("Concordance per calibration bin: [" + fout + ".error.cal.txt.gz]");
 	fd1.open(fout + ".error.cal.txt.gz");
+	if (fd1.fail()) vrb.error("Cannot create output file [" + fout + ".error.cal.txt.gz]");
 	for (auto & c : table_classes) write_calibration_table(fd1, ev.stats[c.first], c.second, "GCs" + class_code[c.first] + "C");
 	fd1.close();
 
 	// [4] Rsquare per bin
 	output_file fd4 (fout + ".rsquare.grp.txt.gz");
+	if (fd4.fail()) vrb.error("Cannot create output file [" + fout + ".rsquare.grp.txt.gz]");
 	if (L > 0)
 	{
 		vrb.bullet("Rsquare per frequency bin: [" + fout + ".rsquare.grp.txt.gz" + "]");
@@ -101,6 +105,7 @@ void call_set::writeData(const gp_evaluation & ev) {
 
 	// [5] Rsquare per sample
 	output_file fd5 (fout + ".rsquare.spl.txt.gz");
+	if (fd5.fail()) vrb.error("Cannot create output file [" + fout + ".rsquare.spl.txt.gz]");
 	vrb.bullet("Rsquare per sample: [" + fout + ".rsquare.spl.txt.gz" + "]");
 	for (int i = 0 ; i < N ; i++)
 	{

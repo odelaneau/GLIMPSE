@@ -18,6 +18,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixes
 
+* GLIMPSE2_concordance checks its options and files before reading: an output directory that does not exist or is not writable (which made it crash after reading everything), a `--samples` or `--groups` file that cannot be opened, `--bins` with fewer than two values or not in increasing order, `--ac-bins` not increasing, and `--input` lines without four columns (previously skipped without a message; blank lines and lines starting with `#` are still skipped) now stop with a clear error.
 * GLIMPSE2_concordance: with several `--min-tar-gp` values and no `--samples` file, every threshold after the first stopped with `Duplicate sample name` (a regression in 2.1.0, [#353](https://github.com/odelaneau/GLIMPSE/issues/353)). Results for the first threshold, and runs with `--samples`, were not affected.
 
 ## v2.1.0

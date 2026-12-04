@@ -52,15 +52,19 @@ void checker::read_files_and_initialise() {
 	std::vector < std::string > vec_regi, vec_true, vec_esti, vec_freq;
 	input_file fd (options["input"].as < std::string > ());
 	if (fd.fail()) vrb.error("Cannot open input file: " + options["input"].as < std::string > () + "");
+	int line_number = 0;
 	while (getline(fd, buffer, '\n'))
 	{
-		if (stb.split(buffer, tokens) == 4)
-		{
-			vec_regi.push_back(tokens[0]);
-			vec_freq.push_back(tokens[1]);
-			vec_true.push_back(tokens[2]);
-			vec_esti.push_back(tokens[3]);
-		}
+		line_number ++;
+		if (!buffer.empty() && buffer.back() == '\r') buffer.pop_back();
+		const std::string::size_type first = buffer.find_first_not_of(" \t");
+		if (first == std::string::npos || buffer[first] == '#') continue;
+		if (stb.split(buffer, tokens) != 4)
+			vrb.error("Line " + stb.str(line_number) + " of [" + options["input"].as < std::string > () + "] does not have 4 columns (region, frequencies, validation, imputed): " + buffer);
+		vec_regi.push_back(tokens[0]);
+		vec_freq.push_back(tokens[1]);
+		vec_true.push_back(tokens[2]);
+		vec_esti.push_back(tokens[3]);
 	}
 	if (vec_esti.size()) vrb.bullet(stb.str(vec_esti.size()) + " sets of files detected");
 	else vrb.error("No set of files detected in: " + options["input"].as < std::string > () + "");

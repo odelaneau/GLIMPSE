@@ -719,6 +719,7 @@ void call_set::open_site_outputs(gp_evaluation & ev, bcf_hdr_t * hdr_f, const re
 	if (opt.out_r2_per_site && first_line)
 	{
 		ev.r2_sites.reset(new output_file(ev.out_prefix + "_r2_sites.txt.gz"));
+		if (ev.r2_sites->fail()) vrb.error("Cannot create output file [" + ev.out_prefix + "_r2_sites.txt.gz]");
 		*ev.r2_sites << "chr\tpos\trsid\told_rsid\tallele1\tallele2\tmaf\tinfo\tds_r2\n";
 	}
 	const std::string mode = "wb" + std::to_string(opt.compression_level);

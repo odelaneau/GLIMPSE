@@ -71,6 +71,7 @@ void call_set::initialize(std::string fgrps, double _T, int _D) {
 	//Read site2groups
 	std::string buffer;
 	input_file fd (fgrps);
+	if (fd.fail()) vrb.error("Cannot open the groups file [" + fgrps + "]");
 	std::vector < std::string > tokens;
 	std::map < std::string, std::pair < int, bool > > :: iterator itG;
 	rsquared_str.clear();
@@ -112,6 +113,7 @@ void call_set::setTargets(std::string fsamples) {
 	use_subset_samples=true;
 	std::string buffer;
 	input_file fd (fsamples);
+	if (fd.fail()) vrb.error("Cannot open the samples file [" + fsamples + "]");
 	std::vector < std::string > tokens;
 	// Map imputed-id -> truth-id. Used to detect duplicate imputed rows that
 	// disagree on the truth-side alias.
