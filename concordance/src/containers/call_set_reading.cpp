@@ -706,7 +706,8 @@ void call_set::write_site_r2(gp_evaluation & ev, bcf_hdr_t * hdr_f, bcf1_t * lin
 	}
 	std::string smin_all_freq = min_all_freq >= 0 ? stb.str(std::min(min_all_freq, 1.0f - min_all_freq),6) : "NA";
 	// NA when the validation genotypes do not vary (r2 cannot be measured), 0 when only the dosages do not
-	const std::string r2 = ev.r2_site.sdNAy() ? "NA" : stb.str(std::pow(ev.r2_site.corrXY(),2),6);
+	const stats2D & s = ev.r2_site;
+	const std::string r2 = !s.variesY() ? "NA" : stb.str(s.variesX() ? std::pow(s.r(),2) : 0.0, 6);
 	*ev.r2_sites << std::string(bcf_hdr_id2name(hdr_f, line_f->rid)) + "\t" + stb.str(line_f->pos + 1) + "\t" + std::string(line_f->d.id) + "\t" + std::string(line_e->d.id) + "\t" + std::string(line_f->d.allele[0]) + "\t" + std::string(line_f->d.allele[1]) + "\t" + smin_all_freq + "\t" + stb.str(maf,6) + "\t" + r2 + "\n";
 }
 
