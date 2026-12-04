@@ -7,6 +7,11 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Changes to output
+
+* GLIMPSE2_concordance: a diploid imputed genotype whose highest GPs are tied no longer counts as a homozygous REF call; it is counted under "no unique best-guess genotype" and left out of the concordance and r², as haploid genotypes already were. This was rare in practice (3 of 349,056 genotypes in the tutorial).
+* GLIMPSE2_concordance: an imputed FORMAT/DS outside [0, ploidy], or NaN, is now rejected and counted as a malformed DS; the check never fired before.
+
 ### Changes
 
 * GLIMPSE2_concordance reads the input files once for all `--min-tar-gp` values instead of once per value, e.g. about 2× faster with four values. The output files are unchanged; the log now shows the results of each value one after the other, after the files are read. A value that leaves no imputed genotype to compare now gives a warning and empty results instead of stopping the run, unless no value leaves any (then it is the same error as before).
