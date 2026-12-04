@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file.
 ### Changes to output
 
 * GLIMPSE2_concordance: a diploid imputed genotype whose highest GPs are tied no longer counts as a homozygous REF call; it is counted under "no unique best-guess genotype" and left out of the concordance and r², as haploid genotypes already were. This was rare in practice (3 of 349,056 genotypes in the tutorial).
+* GLIMPSE2_concordance: `--out-r2-per-site` writes `NA` as the r² of a site with fewer than two compared genotypes, instead of `-nan` (one genotype, e.g. every site of a single-sample run) or `0.000000` (none). In the other tables an r² over a single genotype is now 0, like an empty bin, instead of `-nan`, and a group with no genotype of one kind has an error rate of 0 instead of `-nan`.
 * GLIMPSE2_concordance: an imputed FORMAT/DS outside [0, ploidy], or NaN, is now rejected and counted as a malformed DS; the check never fired before.
 
 ### Changes

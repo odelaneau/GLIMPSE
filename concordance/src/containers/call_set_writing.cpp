@@ -32,6 +32,11 @@ static const std::array < std::pair < variant_class, std::string >, 3 > table_cl
 }};
 static const std::array < std::string, N_VARIANT_CLASSES > class_code = {"V", "S", "I"};
 
+// corrXY divides by n - 1: with a single value it gives NaN. Treat it like an empty bin (0).
+static double corr(const stats2D & s) {
+	return s.size() > 1 ? s.corrXY() : 0.0;
+}
+
 static double rounded_r2(double r) {
 	return std::round(r * r * 1000000.0)/1000000.0;
 }
@@ -65,7 +70,7 @@ void call_set::writeData(const gp_evaluation & ev) {
 		{
 			fd1 << b << " " << rsquared_str[b] << " " << all.bin_freq[b].size() << " " << all.bin_freq[b].mean();
 			for (int g = 0 ; g < P1 ; g++) fd1 << " " << all.bin_errors[P1*b+g] << " " << all.bin_totals[P1*b+g];
-			for (int g = 0 ; g < P1 ; g++) fd1 << " " << all.bin_errors[P1*b+g] * 100.0 / all.bin_totals[P1*b+g];
+			for (int g = 0 ; g < P1 ; g++) fd1 << " " << (all.bin_totals[P1*b+g] ? all.bin_errors[P1*b+g] * 100.0 / all.bin_totals[P1*b+g] : 0.0);
 			fd1 << std::endl;
 		}
 	}
@@ -85,8 +90,8 @@ void call_set::writeData(const gp_evaluation & ev) {
 	{
 		vrb.bullet("Rsquare per frequency bin: [" + fout + ".rsquare.grp.txt.gz" + "]");
 		for (int b = 0 ; b < L ; b++) {
-			double rsq_gt = all.bin_r2_gt[b].corrXY();
-			double rsq_ds = all.bin_r2_ds[b].corrXY();
+			double rsq_gt = corr(all.bin_r2_gt[b]);
+			double rsq_ds = corr(all.bin_r2_ds[b]);
 			fd4 << b << " " << all.bin_freq[b].size() << " " << all.bin_freq[b].mean();
 			fd4 << " " << rsq_gt*rsq_gt << " " << rsq_ds*rsq_ds << std::endl;
 		}
@@ -109,8 +114,8 @@ void call_set::writeData(const gp_evaluation & ev) {
 	vrb.bullet("Rsquare per sample: [" + fout + ".rsquare.spl.txt.gz" + "]");
 	for (int i = 0 ; i < N ; i++)
 	{
-		double rsq_gt = all.spl_r2_gt[i].corrXY();
-		double rsq_ds = all.spl_r2_ds[i].corrXY();
+		double rsq_gt = corr(all.spl_r2_gt[i]);
+		double rsq_ds = corr(all.spl_r2_ds[i]);
 		fd5 << samples[i] << " " << rsq_gt*rsq_gt << " " << rsq_ds*rsq_ds << std::endl;
 	}
 	fd5.close();
@@ -150,8 +155,8 @@ void call_set::write_sample_table(output_file & fd, const class_stats & s, const
 			fd << std::setprecision(3) << std::fixed << rate << " ";
 		}
 		fd << std::setprecision(3) << std::fixed << std::round(nrd * 1000000.0)/1000000.0 << " ";
-		fd << std::setprecision(6) << std::fixed << rounded_r2(s.spl_r2_gt[i].corrXY()) << " ";
-		fd << std::setprecision(6) << std::fixed << rounded_r2(s.spl_r2_ds[i].corrXY());
+		fd << std::setprecision(6) << std::fixed << rounded_r2(corr(s.spl_r2_gt[i])) << " ";
+		fd << std::setprecision(6) << std::fixed << rounded_r2(corr(s.spl_r2_ds[i]));
 		fd << std::endl;
 	}
 }
@@ -177,8 +182,8 @@ void call_set::write_bin_table(output_file & fd, const class_stats & s, const st
 			const double rate = s.bin_totals[P1*b+g] > 0 ? s.bin_errors[P1*b+g] * 100.0 / s.bin_totals[P1*b+g] : 0;
 			fd << std::setprecision(3) << std::fixed << rate << " ";
 		}
-		fd << std::setprecision(6) << std::fixed << rounded_r2(s.bin_r2_gt[b].corrXY()) << " ";
-		fd << std::setprecision(6) << std::fixed << rounded_r2(s.bin_r2_ds[b].corrXY());
+		fd << std::setprecision(6) << std::fixed << rounded_r2(corr(s.bin_r2_gt[b])) << " ";
+		fd << std::setprecision(6) << std::fixed << rounded_r2(corr(s.bin_r2_ds[b]));
 		fd << std::endl;
 	}
 }

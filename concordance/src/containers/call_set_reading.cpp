@@ -710,7 +710,9 @@ void call_set::write_site_r2(gp_evaluation & ev, bcf_hdr_t * hdr_f, bcf1_t * lin
 		if ( AN>0 && AC>=0 ) min_all_freq = (float) AC / AN;
 	}
 	std::string smin_all_freq = min_all_freq >= 0 ? stb.str(std::min(min_all_freq, 1.0f - min_all_freq),6) : "NA";
-	*ev.r2_sites << std::string(bcf_hdr_id2name(hdr_f, line_f->rid)) + "\t" + stb.str(line_f->pos + 1) + "\t" + std::string(line_f->d.id) + "\t" + std::string(line_e->d.id) + "\t" + std::string(line_f->d.allele[0]) + "\t" + std::string(line_f->d.allele[1]) + "\t" + smin_all_freq + "\t" + stb.str(maf,6) + "\t" +  stb.str(std::pow(ev.r2_site.corrXY(),2),6) + "\n";
+	// r2 needs at least two compared genotypes
+	const std::string r2 = ev.r2_site.size() > 1 ? stb.str(std::pow(ev.r2_site.corrXY(),2),6) : "NA";
+	*ev.r2_sites << std::string(bcf_hdr_id2name(hdr_f, line_f->rid)) + "\t" + stb.str(line_f->pos + 1) + "\t" + std::string(line_f->d.id) + "\t" + std::string(line_e->d.id) + "\t" + std::string(line_f->d.allele[0]) + "\t" + std::string(line_f->d.allele[1]) + "\t" + smin_all_freq + "\t" + stb.str(maf,6) + "\t" + r2 + "\n";
 }
 
 // Per-site outputs: the BCFs for each --input line, the r2 file once for all of them
