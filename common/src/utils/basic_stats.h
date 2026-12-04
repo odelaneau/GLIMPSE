@@ -47,6 +47,50 @@ inline double normal_quantile(double p) {
 	return z;
 }
 
+namespace stats2D_detail {
+
+// Co-moments of (x, y) pairs: sums of products of the deviations from the means
+struct comoments { double n = 0, xx = 0, yy = 0, xy = 0, x4 = 0, y4 = 0, x2y2 = 0, x3y = 0, xy3 = 0; };
+
+inline bool defined(const comoments & c) { return c.n > 1 && c.xx > 0.0 && c.yy > 0.0; }
+
+inline double r(const comoments & c) {
+	if (!defined(c)) return std::numeric_limits<double>::quiet_NaN();
+	return std::clamp(c.xy / (std::sqrt(c.xx) * std::sqrt(c.yy)), -1.0, 1.0);
+}
+
+// Interval of r: Fisher's z, with the standard error of r from the sample moments (delta
+// method) instead of 1/sqrt(n-3), which is far too narrow for genotypes. NaN when r is
+// undefined or n < 4.
+inline std::pair<double, double> r_interval(const comoments & c, double level) {
+	const double nan = std::numeric_limits<double>::quiet_NaN();
+	if (!defined(c) || c.n < 4 || !(level > 0.0 && level < 1.0)) return {nan, nan};
+	const double rho = r(c);
+	if (1.0 - std::abs(rho) < 1e-9) return {rho, rho};	// r is +-1 up to rounding
+	// standardised moments rho_jk = (M_jk / n) / (sd_x^j sd_y^k), with sd from M_20 / n
+	const double sx2 = c.xx / c.n, sy2 = c.yy / c.n, sx = std::sqrt(sx2), sy = std::sqrt(sy2);
+	const double r40 = c.x4 / c.n / (sx2 * sx2);
+	const double r04 = c.y4 / c.n / (sy2 * sy2);
+	const double r22 = c.x2y2 / c.n / (sx2 * sy2);
+	const double r31 = c.x3y / c.n / (sx2 * sx * sy);
+	const double r13 = c.xy3 / c.n / (sx * sy2 * sy);
+	// n Var(r) = E[(zx zy - r (zx^2 + zy^2) / 2)^2], a mean of squares: >= 0 up to rounding
+	const double var_r = std::max(0.0, (rho * rho / 4.0 * (r40 + r04 + 2.0 * r22) - rho * (r31 + r13) + r22) / c.n);
+	const double q = normal_quantile(0.5 + level / 2.0);
+	const double z = std::atanh(rho), half = q * std::sqrt(var_r) / (1.0 - rho * rho);
+	return {std::tanh(z - half), std::tanh(z + half)};
+}
+
+// Interval of r2, from the interval of r (from 0 when it includes 0)
+inline std::pair<double, double> r2_interval(const comoments & c, double level) {
+	const auto [lo, hi] = r_interval(c, level);
+	if (std::isnan(lo)) return {lo, hi};
+	if (lo <= 0.0 && hi >= 0.0) return {0.0, std::max(lo * lo, hi * hi)};
+	return {std::min(lo * lo, hi * hi), std::max(lo * lo, hi * hi)};
+}
+
+}
+
 // Pearson r of (x, y) pairs, updated one pair at a time (Welford, in double).
 // Values are shifted by the first pair so that data far from 0 keep their digits.
 // r() is NaN when undefined: fewer than two pairs, or x or y constant.
@@ -115,41 +159,66 @@ public:
 		return std::clamp(co_xy / (std::sqrt(ss_x) * std::sqrt(ss_y)), -1.0, 1.0);
 	}
 
-	// Interval of r: Fisher's z, with the standard error of r from the sample moments (delta
-	// method) instead of 1/sqrt(n-3), which is far too narrow for genotypes. NaN when r is
-	// undefined or n < 4.
-	std::pair<double, double> r_interval(double level = 0.95) const {
-		static_assert(with_interval, "r_interval needs basic_stats2D<true> (stats2D_ci)");
-		const double nan = std::numeric_limits<double>::quiet_NaN();
-		if (!defined() || n < 4 || !(level > 0.0 && level < 1.0)) return {nan, nan};
-		const double rho = r();
-		if (1.0 - std::abs(rho) < 1e-9) return {rho, rho};	// r is +-1 up to rounding
-		// standardised moments rho_jk = (M_jk / n) / (sd_x^j sd_y^k), with sd from M_20 / n
-		const double nn = static_cast<double>(n);
-		const double sx2 = ss_x / nn, sy2 = ss_y / nn, sx = std::sqrt(sx2), sy = std::sqrt(sy2);
-		const double r40 = m40 / nn / (sx2 * sx2);
-		const double r04 = m04 / nn / (sy2 * sy2);
-		const double r22 = m22 / nn / (sx2 * sy2);
-		const double r31 = m31 / nn / (sx2 * sx * sy);
-		const double r13 = m13 / nn / (sx * sy2 * sy);
-		// n Var(r) = E[(zx zy - r (zx^2 + zy^2) / 2)^2], a mean of squares: >= 0 up to rounding
-		const double var_r = std::max(0.0, (rho * rho / 4.0 * (r40 + r04 + 2.0 * r22) - rho * (r31 + r13) + r22) / nn);
-		const double q = normal_quantile(0.5 + level / 2.0);
-		const double z = std::atanh(rho), half = q * std::sqrt(var_r) / (1.0 - rho * rho);
-		return {std::tanh(z - half), std::tanh(z + half)};
+	// with_interval: the co-moments, for the interval
+	stats2D_detail::comoments moments() const {
+		static_assert(with_interval, "needs basic_stats2D<true> (stats2D_ci)");
+		return {static_cast<double>(n), ss_x, ss_y, co_xy, m40, m04, m22, m31, m13};
 	}
-
-	// Interval of r2, from the interval of r (from 0 when it includes 0)
-	std::pair<double, double> r2_interval(double level = 0.95) const {
-		const auto [lo, hi] = r_interval(level);
-		if (std::isnan(lo)) return {lo, hi};
-		if (lo <= 0.0 && hi >= 0.0) return {0.0, std::max(lo * lo, hi * hi)};
-		return {std::min(lo * lo, hi * hi), std::max(lo * lo, hi * hi)};
-	}
+	std::pair<double, double> r_interval(double level = 0.95) const { return stats2D_detail::r_interval(moments(), level); }
+	std::pair<double, double> r2_interval(double level = 0.95) const { return stats2D_detail::r2_interval(moments(), level); }
 };
 
 using stats2D = basic_stats2D<false>;		// r only
 using stats2D_ci = basic_stats2D<true>;		// r and its confidence interval
+
+// Same r and interval as stats2D_ci, when y only takes the values 0 .. K-1 (genotypes): the
+// moments of x up to order 4 are kept for each value of y, and combined when asked for. About
+// three times faster to push than stats2D_ci.
+template <int K>
+class stats2D_ci_by_y {
+	std::uint64_t n[K] = {};
+	double mean[K] = {}, m2[K] = {}, m3[K] = {}, m4[K] = {};	// of x, for each value of y
+
+public:
+	void clear() { *this = stats2D_ci_by_y(); }
+
+	// y must be in [0, K)
+	void push(double x, int y) {
+		const double c = static_cast<double>(++n[y]);
+		const double d = x - mean[y], dn = d / c, dn2 = dn * dn, t = d * dn * (c - 1.0);
+		mean[y] += dn;
+		m4[y] += t * dn2 * (c * c - 3.0 * c + 3.0) + 6.0 * dn2 * m2[y] - 4.0 * dn * m3[y];
+		m3[y] += t * dn * (c - 2.0) - 3.0 * dn * m2[y];
+		m2[y] += t;
+	}
+
+	// Co-moments of (x, y): each group's sums of powers of (x - overall mean of x) come from its
+	// own central moments, and y - overall mean of y is constant within a group.
+	stats2D_detail::comoments moments() const {
+		stats2D_detail::comoments c;
+		double sum_x = 0.0, sum_y = 0.0;
+		for (int y = 0 ; y < K ; y ++) { c.n += n[y]; sum_x += n[y] * mean[y]; sum_y += static_cast<double>(n[y]) * y; }
+		if (c.n == 0) return c;
+		const double mx = sum_x / c.n, my = sum_y / c.n;
+		for (int y = 0 ; y < K ; y ++) {
+			if (n[y] == 0) continue;
+			const double k = static_cast<double>(n[y]), a = mean[y] - mx, b = y - my;
+			const double s1 = k * a;
+			const double s2 = m2[y] + k * a * a;
+			const double s3 = m3[y] + 3.0 * a * m2[y] + k * a * a * a;
+			const double s4 = m4[y] + 4.0 * a * m3[y] + 6.0 * a * a * m2[y] + k * a * a * a * a;
+			c.xx += s2; c.xy += b * s1; c.yy += b * b * k;
+			c.x4 += s4; c.x3y += b * s3; c.x2y2 += b * b * s2; c.xy3 += b * b * b * s1; c.y4 += b * b * b * b * k;
+		}
+		return c;
+	}
+
+	std::uint64_t size() const { std::uint64_t s = 0; for (int y = 0 ; y < K ; y ++) s += n[y]; return s; }
+	bool defined() const { return stats2D_detail::defined(moments()); }
+	double r() const { return stats2D_detail::r(moments()); }
+	std::pair<double, double> r_interval(double level = 0.95) const { return stats2D_detail::r_interval(moments(), level); }
+	std::pair<double, double> r2_interval(double level = 0.95) const { return stats2D_detail::r2_interval(moments(), level); }
+};
 
 // Code taken from there: https://www.johndcook.com/blog/standard_deviation/ and there: https://en.wikipedia.org/wiki/Algorithms_for_calculating_variance
 class stats1D {
