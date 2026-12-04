@@ -171,9 +171,9 @@ void call_set::readData(std::vector < std::string > & ftruth, std::vector < std:
 							evaluations[e].r2_site.clear();
 						}
 					}
-					else { for (auto & o : outcome) o.rejected = true; sites.n_no_bin++; }
+					else sites.n_no_bin++;
 				}
-				else { for (auto & o : outcome) o.rejected = true; sites.n_unusable++; }
+				else sites.n_unusable++;
 
 				for (int e = 0 ; e < evaluations.size() ; e ++)
 				{
@@ -186,18 +186,15 @@ void call_set::readData(std::vector < std::string > & ftruth, std::vector < std:
 				}
 				sites.n_sites++;
 			}
-			else { for (auto & o : outcome) o.rejected = true; sites.n_not_biallelic++; }
+			else sites.n_not_biallelic++;
 
 			for (int e = 0 ; e < evaluations.size() ; e ++)
 			{
 				gp_evaluation & ev = evaluations[e];
 				const site_outcome & o = outcome[e];
-				if (opt.out_rej_sites && o.rejected) ev.rejected_sites.write(line_f);
-				if (!o.rejected)
-				{
-					if (opt.out_conc_sites && o.n_discordant == 0 && o.n_concordant > 0) ev.concordant_sites.write(line_f);
-					if (opt.out_disc_sites && o.n_discordant > 0) ev.discordant_sites.write(line_f);
-				}
+				if (o.n_compared == 0) { if (opt.out_rej_sites) ev.rejected_sites.write(line_f); }
+				else if (o.n_discordant > 0) { if (opt.out_disc_sites) ev.discordant_sites.write(line_f); }
+				else if (opt.out_conc_sites) ev.concordant_sites.write(line_f);
 			}
 		}
 		//A nonzero errnum means the read loop stopped on a read failure, not a clean EOF.
@@ -662,7 +659,6 @@ void call_set::evaluate_site(gp_evaluation & ev, int line_type, int bin, float m
 		const int truth = getTruth(GLs[gpos+0], GLs[gpos+1], GLs[gpos+ploidy], DPs[i], ploidy_samples[i]);
 		if (truth < 0)
 		{
-			outcome.rejected = true;
 			s.truth_rejected[truth >= -5 ? -truth : 1]++;
 			continue;
 		}
@@ -672,7 +668,6 @@ void call_set::evaluate_site(gp_evaluation & ev, int line_type, int bin, float m
 		const int esti = getMostLikely(GPs[gpos+0], GPs[gpos+1], GPs[gpos+ploidy], DSs[i], ploidy_samples[i], ev.gp_filter);
 		if (esti < 0)
 		{
-			outcome.rejected = true;
 			s.esti_rejected[esti >= -4 ? -esti : 1]++;
 			if (esti == -4)
 			{

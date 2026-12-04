@@ -63,9 +63,9 @@ The per-sample outputs (`*.error.spl.txt.gz`, `*.rsquare.spl.txt.gz`) have one r
 | \-\-min-val-dp      | INT     | NA        | Minimum coverage in validation data. If FORMAT/DP is missing and --minDP > 0, the program exits with an error. \[set to zero to have no filter if using --gt-val\] |
 | \-\-min-tar-gp      | VECTOR  | NA        | Minimum GP probabilities to be used as a filter. By default it looks at the GP field to specify the filter, but will try to use FORMAT/PL if gt-tar option is specified. Leave empty if no filter is used. |
 | \-\-out-r2-per-site | NA      | NA        | Output r2 at each site. |
-| \-\-out-rej-sites   | NA      | NA        | Output the sites that cannot be used for the concordance to `<output>_rej_sites.bcf`, with a CSI index.  |
-| \-\-out-conc-sites  | NA      | NA        | Output the sites where all target genotypes are concordant with the truth to `<output>_conc_sites.bcf`, with a CSI index.  |
-| \-\-out-disc-sites  | NA      | NA        | Output the sites where at least one target genotype is discordant with the truth to `<output>_disc_sites.bcf`, with a CSI index.  |
+| \-\-out-rej-sites   | NA      | NA        | Output the sites not used for the concordance, where no genotype could be compared (not a biallelic SNP or indel, no frequency bin or group, missing fields, or every genotype rejected), to `<output>_rej_sites.bcf`, with a CSI index.  |
+| \-\-out-conc-sites  | NA      | NA        | Output the sites where every compared target genotype is concordant with the truth to `<output>_conc_sites.bcf`, with a CSI index.  |
+| \-\-out-disc-sites  | NA      | NA        | Output the sites where at least one compared target genotype is discordant with the truth to `<output>_disc_sites.bcf`, with a CSI index. Each site of the overlap is in exactly one of the three files.  |
 | \-\-groups          | FILE    | NA        | Alternative to frequency bins: group bins are user defined, provided in a file.  |
 
 ### Output files

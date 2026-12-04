@@ -88,9 +88,9 @@ struct site_writer {
 	void close();
 };
 
-// Result of one site for one GP filter, for the per-site outputs
+// Result of one site for one GP filter. Per-site outputs: rejected if no genotype was
+// compared, else discordant if a compared genotype is, else concordant.
 struct site_outcome {
-	bool rejected = false;
 	long int n_concordant = 0, n_discordant = 0, n_compared = 0;
 };
 
