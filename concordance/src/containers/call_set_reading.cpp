@@ -54,7 +54,7 @@ static bcf1_t * first_record_in_region(const std::string & fname, const std::str
 	return line;
 }
 
-void call_set::readData(std::vector < std::string > & ftruth, std::vector < std::string > & festimated, std::vector < std::string > & ffrequencies, std::vector < std::string > & region, bpo::variables_map& options, const float gp_filter, const std::string out_filename) {
+void call_set::readData(std::vector < std::string > & ftruth, std::vector < std::string > & festimated, std::vector < std::string > & ffrequencies, std::vector < std::string > & region, bpo::variables_map& options, const std::vector < float > & gp_filters, const std::vector < std::string > & out_prefixes) {
 	tac.clock();
 	read_options opt;
 	opt.af_tag = options["af-tag"].as<std::string>();
@@ -72,9 +72,12 @@ void call_set::readData(std::vector < std::string > & ftruth, std::vector < std:
 
 	for (auto & ev : evaluations) close_site_outputs(ev);
 	evaluations.clear();
-	evaluations.resize(1);
-	evaluations[0].gp_filter = gp_filter;
-	evaluations[0].out_prefix = out_filename;
+	evaluations.resize(gp_filters.size());
+	for (int t = 0 ; t < gp_filters.size() ; t ++)
+	{
+		evaluations[t].gp_filter = gp_filters[t];
+		evaluations[t].out_prefix = out_prefixes[t];
+	}
 
 	// The BCF per-site outputs are written with the frequency file's header, so they can only hold
 	// the records of a single --input line. The r2 text output covers every line.
@@ -205,19 +208,25 @@ void call_set::readData(std::vector < std::string > & ftruth, std::vector < std:
 		bcf_hdr_destroy(hdr_estimated);
 		bcf_sr_destroy(sr);
 
+		// A GP filter can leave no genotype: only an error when no filter leaves any
+		bool any_validated = false;
+		for (auto & ev : evaluations) any_validated = any_validated || ev.summary.n_sites_validated > 0;
 		for (auto & ev : evaluations)
 		{
 			close_site_outputs(ev);
 			ev.n_sites_validated += ev.summary.n_sites_validated;
-			print_line_summary(ev, sites, opt);
+			if (evaluations.size() > 1) vrb.title("Results with GP filter " + stb.str(ev.gp_filter) + " [" + stb.str(f+1) + "/" + stb.str(ftruth.size()) + "]");
+			print_line_summary(ev, sites, opt, any_validated);
 		}
 	}
 	for (auto & ev : evaluations) ev.r2_sites.reset();
 
 	vrb.print("");
-	unsigned long int n_sites_validated = 0;
-	for (auto & ev : evaluations) n_sites_validated += ev.n_sites_validated;
-	vrb.bullet("Total #variants = " + stb.str(n_sites_validated));
+	for (auto & ev : evaluations)
+	{
+		const std::string filter = evaluations.size() > 1 ? " [GP filter " + stb.str(ev.gp_filter) + "]" : "";
+		vrb.bullet("Total #variants" + filter + " = " + stb.str(ev.n_sites_validated));
+	}
 
 	if (L == 0) {
 		unsigned int n_found_groups = 0;
@@ -725,13 +734,13 @@ void call_set::close_site_outputs(gp_evaluation & ev)
 	ev.discordant_sites.close();
 }
 
-void call_set::print_line_summary(const gp_evaluation & ev, const line_sites & sites, const read_options & opt)
+void call_set::print_line_summary(const gp_evaluation & ev, const line_sites & sites, const read_options & opt, bool any_validated)
 {
 	const line_summary & s = ev.summary;
 	if (sites.n_no_bin > 0) vrb.bullet("#variants discarded as no associated bin can be set (e.g. AF<=0 or AF>1 or no group) = " + stb.str(sites.n_no_bin));
 	if (sites.n_sites==0) vrb.error("No variant found in the intersection of files. Files are probably not aligned correctly. Please verify that chromosome names and regions are matching for the imputed, validation and allele frequency file.");
 	const std::string esti_fields = !opt.gt_target ? "FORMAT/GT, FORMAT/DS and FORMAT/GP fields" : (opt.use_gp_filter ? "FORMAT/GT and FORMAT/PL fields (PL for --min-tar-gp)" : "FORMAT/GT field");
-	if (s.n_sites_validated==0) vrb.error("No usable validation variant has been found in the intersection of files. Verify that the validation file has FORMAT/PL (FORMAT/GT with --gt-val) and FORMAT/DP fields defined, the imputed file has " + esti_fields + " defined in the same region and the allele frequency file has the INFO/AF (or --af-tag) field defined at every marker, and that the validation and imputed genotypes have the same ploidy.");
+	if (s.n_sites_validated==0 && !any_validated) vrb.error("No usable validation variant has been found in the intersection of files. Verify that the validation file has FORMAT/PL (FORMAT/GT with --gt-val) and FORMAT/DP fields defined, the imputed file has " + esti_fields + " defined in the same region and the allele frequency file has the INFO/AF (or --af-tag) field defined at every marker, and that the validation and imputed genotypes have the same ploidy.");
 
 	const unsigned long int nval = s.n_sites_validated;
 	const unsigned long int nval_snps = s.n_sites_validated_class[VC_SNP];
@@ -739,7 +748,10 @@ void call_set::print_line_summary(const gp_evaluation & ev, const line_sites & s
 	vrb.print("");
 	vrb.bullet("#variants in the overlap (biallelic SNPs and indels) = " + stb.str(sites.n_sites));
 	vrb.bullet("#variants with all genotypes in the validation data = " + stb.str(s.n_sites_all_validated));
-	vrb.bullet("#variants with at least one genotype in the validation data = " + stb.str(nval) + " [SNPs = " + stb.str(nval_snps) + " (" + stb.str(nval_snps*100.0f/nval) + "%), indels = " + stb.str(nval_indels)  + " (" + stb.str(nval_indels*100.0f/nval) + "%)]");
+	if (nval == 0) vrb.warning("No imputed genotype passes --min-tar-gp " + stb.str(ev.gp_filter) + " in this file.");
+	const std::string ps = nval ? stb.str(nval_snps*100.0f/nval) : "-";
+	const std::string pi = nval ? stb.str(nval_indels*100.0f/nval) : "-";
+	vrb.bullet("#variants with at least one genotype in the validation data = " + stb.str(nval) + " [SNPs = " + stb.str(nval_snps) + " (" + ps + "%), indels = " + stb.str(nval_indels)  + " (" + pi + "%)]");
 
 	const unsigned long int ngeno_all = s.n_compared[VC_ALL];
 	const unsigned long int ngeno_snps = s.n_compared[VC_SNP];

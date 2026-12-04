@@ -7,6 +7,10 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+### Changes
+
+* GLIMPSE2_concordance reads the input files once for all `--min-tar-gp` values instead of once per value, e.g. about 2× faster with four values. The output files are unchanged; the log now shows the results of each value one after the other, after the files are read. A value that leaves no imputed genotype to compare now gives a warning and empty results instead of stopping the run, unless no value leaves any (then it is the same error as before).
+
 ### Fixes
 
 * GLIMPSE2_concordance: with several `--min-tar-gp` values and no `--samples` file, every threshold after the first stopped with `Duplicate sample name` (a regression in 2.1.0, [#353](https://github.com/odelaneau/GLIMPSE/issues/353)). Results for the first threshold, and runs with `--samples`, were not affected.

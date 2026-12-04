@@ -200,8 +200,9 @@ public:
 	int getCalibrationBin(float , float , float );
 
 	//
-	void readData(std::vector < std::string > &, std::vector < std::string > &, std::vector < std::string > &, std::vector < std::string > &, bpo::variables_map&, const float gp_filter, const std::string out_filename);
-	void writeData(std::string);
+	// Reads the input files once for all GP filters; the outputs of gp_filters[t] start with out_prefixes[t].
+	void readData(std::vector < std::string > &, std::vector < std::string > &, std::vector < std::string > &, std::vector < std::string > &, bpo::variables_map&, const std::vector < float > & gp_filters, const std::vector < std::string > & out_prefixes);
+	void writeData(const gp_evaluation & ev);
 
 private:
 	// Reading steps (call_set_reading.cpp)
@@ -220,7 +221,7 @@ private:
 	void write_site_r2(gp_evaluation & ev, bcf_hdr_t * hdr_f, bcf1_t * line_f, bcf1_t * line_e, float maf);
 	void open_site_outputs(gp_evaluation & ev, bcf_hdr_t * hdr_f, const read_options & opt, bool first_line);
 	void close_site_outputs(gp_evaluation & ev);
-	void print_line_summary(const gp_evaluation & ev, const line_sites & sites, const read_options & opt);
+	void print_line_summary(const gp_evaluation & ev, const line_sites & sites, const read_options & opt, bool any_validated);
 
 	// Writing steps (call_set_writing.cpp)
 	void write_sample_table(output_file & fd, const class_stats & s, const std::string & title, const std::string & label);

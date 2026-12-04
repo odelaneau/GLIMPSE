@@ -52,7 +52,7 @@ public:
 	//
 	void read_files_and_initialise();
 	void check(std::vector < std::string > &);
-	void write_files_and_finalise(const std::string gp_filter = "");
+	void write_files_and_finalise();
 };
 
 

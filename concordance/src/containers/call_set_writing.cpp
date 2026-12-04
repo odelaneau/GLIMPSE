@@ -36,9 +36,9 @@ static double rounded_r2(double r) {
 	return std::round(r * r * 1000000.0)/1000000.0;
 }
 
-void call_set::writeData(std::string fout) {
+void call_set::writeData(const gp_evaluation & ev) {
 	vrb.title("Writting output files");
-	const gp_evaluation & ev = evaluations[0];
+	const std::string & fout = ev.out_prefix;
 	const class_stats & all = ev.stats[VC_ALL];
 
 	// [1] Concordance per sample

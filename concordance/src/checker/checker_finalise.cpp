@@ -25,7 +25,7 @@
 
 #include <checker/checker_header.h>
 
-void checker::write_files_and_finalise(const std::string gp_filter) {
-	//step1: writting output
-	D.writeData(options["output"].as < std::string > () + gp_filter);
+void checker::write_files_and_finalise() {
+	//step1: writting output, one set of files per GP filter
+	for (const auto & ev : D.evaluations) D.writeData(ev);
 }
