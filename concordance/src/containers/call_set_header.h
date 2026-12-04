@@ -298,9 +298,10 @@ int call_set::getFrequencyBin(float prob) {
 
 inline
 int call_set::getMostLikely(const float gp0, const float gp1, const float ds, const float gp_filter) {
-	if (ds < 0.0f && ds > 1.0f + 1e-7) return -2;
 	if (gp0 < 0.0f || gp0 > 1.0f + 1e-7) return -3;
 	if (gp1 < 0.0f || gp1 > 1.0f + 1e-7) return -3;
+	// after the GP checks, so that a missing genotype (GPs and DS set to -1) counts as a missing GP
+	if (!(ds >= 0.0f && ds <= 1.0f + 1e-7)) return -2;
 
 	if (std::max(gp0, gp1) < gp_filter) return -4;
 
@@ -314,10 +315,10 @@ inline
 int call_set::getMostLikely(const float gp0, const float gp1, const float gp2, float ds, const int ploidy, const float gp_filter) {
 	if (ploidy == 1) return getMostLikely(gp0,gp1,ds, gp_filter);
 
-	if (ds < 0.0f && ds > 2.0f + 1e-7) return -2;
 	if (gp0 < 0.0f || gp0 > 1.0f + 1e-7) return -3;
 	if (gp1 < 0.0f || gp1 > 1.0f + 1e-7) return -3;
 	if (gp2 < 0.0f || gp2 > 1.0f + 1e-7) return -3;
+	if (!(ds >= 0.0f && ds <= 2.0f + 1e-7)) return -2;
 
 	if (std::max({gp0, gp1, gp2}) < gp_filter) return -4;
 
