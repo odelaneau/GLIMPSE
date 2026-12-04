@@ -196,7 +196,6 @@ public:
 	int getTruth(float, float, float, int, int);
 	int getMostLikely(const float , const float , const float, const float);
 	int getMostLikely(const float , const float , const float , const float, const int, const float);
-	int getMostLikelyGT(int, float, int);
 	int getCalibrationBin(float , float , float );
 
 	//
@@ -328,15 +327,6 @@ int call_set::getMostLikely(const float gp0, const float gp1, const float gp2, f
 
 	//TODO return -1. THIS IS JUST FOR TEST
 	return 0;
-}
-
-inline
-int call_set::getMostLikelyGT(int gt, float ds, int ploidy)
-{
-	if (ds < 0.0f && ds > ((float) ploidy) + 1e-7) return -2;
-	if (gt < 0) return -3;
-	return gt;
-
 }
 
 #endif

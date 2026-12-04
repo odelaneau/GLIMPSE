@@ -487,7 +487,8 @@ bool call_set::read_site_fields(bcf_hdr_t * hdr_truth, bcf1_t * line_t, bcf_hdr_
 	int ngp_e;
 	if (opt.gt_target && opt.use_gp_filter)
 	{
-		ngp_e = bcf_get_format_int32(hdr_estimated, line_e, "PL", &buf.esti_pl, &buf.n_esti_pl_arr);//POTENTIAL BUG HERE int->float
+		// target PL, turned into GPs (normalised likelihoods) in read_estimates
+		ngp_e = bcf_get_format_int32(hdr_estimated, line_e, "PL", &buf.esti_pl, &buf.n_esti_pl_arr);
 		if (ngp_e <= 0 && ngp_e != -3)
 			vrb.error("Cannot read PL field from the target required for --min-tar-gp. Check your files or remove --min-tar-gp option to just use the GT field.");
 	}
@@ -577,8 +578,7 @@ void call_set::read_estimates(const read_options & opt, bool flip, line_sites & 
 		const int index = buf.n_esti_gt*i;
 
 		if ( (gt_arr[index+0]==bcf_gt_missing || gt_arr[index+pgt]==bcf_gt_missing)
-			|| (gt_arr[index+0]==bcf_int32_vector_end || gt_arr[index+pgt]==bcf_int32_vector_end)
-			|| std::isnan(gt_arr[index+0]) || std::isnan(gt_arr[index+pgt]))
+			|| (gt_arr[index+0]==bcf_int32_vector_end || gt_arr[index+pgt]==bcf_int32_vector_end))
 		{
 			GTs[i] = -1;
 			GPs[gpos+0] = -1;
