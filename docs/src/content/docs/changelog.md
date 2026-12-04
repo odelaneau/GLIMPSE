@@ -5,6 +5,12 @@ description: "Release history of GLIMPSE."
 
 All notable changes to this project are documented in this file.
 
+## Unreleased
+
+### Fixes
+
+* GLIMPSE2_concordance: with several `--min-tar-gp` values and no `--samples` file, every threshold after the first stopped with `Duplicate sample name` (a regression in 2.1.0, [#353](https://github.com/odelaneau/GLIMPSE/issues/353)). Results for the first threshold, and runs with `--samples`, were not affected.
+
 ## v2.1.0
 
 GLIMPSE2 2.1 imputes substantially faster and with much less memory than 2.0.1, runs natively on ARM64, and fixes many bugs, several of which change imputation, ligation, chunking or concordance output. Changes below are relative to v2.0.1.
