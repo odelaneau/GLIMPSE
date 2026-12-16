@@ -525,67 +525,46 @@ void haplotype_set::select_rare_pd_fg(const int k, const int ref_rac_l)
 	const int n_haps_small = pbwt_small_A.size();
 	const int n_tar_rare = rareTarHaps.size();
 
-	int id_rare=0;
-	int id_minor=0;
-	for (int j=0; j<SvarTar[k].size(); ++j)
+	//The small PBWT stores the ALT allele: a target goes to the 1 side if it carries ALT at k, to the 0 side otherwise.
+	//The targets in SvarTar[k] carry the minor allele, which is REF when ALT is the major allele.
+	const bool minor_alt = !major_alleles[k];
+	auto update = [&](const int htr, const bool alt)
 	{
-		const int htr = SvarTar[k][j];
-		last_rare[htr] = k;
-		const int small_idx = ref_rac_l + pbwt_small_V[pbwt_small_index[htr]];
-		int f_dash = (ref_rac_l + pbwt_small_V[f_k_small[htr]]);
-		int g_dash = (ref_rac_l + pbwt_small_V[g_k_small[htr]]);
+		int small_idx, f_dash, g_dash;
+		if (alt)
+		{
+			small_idx = ref_rac_l + pbwt_small_V[pbwt_small_index[htr]];
+			f_dash = ref_rac_l + pbwt_small_V[f_k_small[htr]];
+			g_dash = ref_rac_l + pbwt_small_V[g_k_small[htr]];
+		}
+		else
+		{
+			small_idx = pbwt_small_index[htr] - pbwt_small_V[pbwt_small_index[htr]];
+			f_dash = f_k_small[htr] - pbwt_small_V[f_k_small[htr]];
+			g_dash = g_k_small[htr] - pbwt_small_V[g_k_small[htr]];
+		}
 		if (g_dash <= f_dash)
 		{
-			f_dash = ref_rac_l;
-			g_dash = n_haps_small;
+			f_dash = alt ? ref_rac_l : 0;
+			g_dash = alt ? n_haps_small : ref_rac_l;
 			last_reset[htr] = k;
 			++counter_rare_restarts;
 		}
 		pbwt_small_index[htr] = small_idx;
 		f_k_small[htr] = f_dash;
 		g_k_small[htr] = g_dash;
+	};
 
-		while(rareTarHaps[id_rare]<htr)
-		{
-			const int htr2 = rareTarHaps[id_rare];
-			const int small_idx2 = pbwt_small_index[htr2] - pbwt_small_V[pbwt_small_index[htr2]];
-			int f_dash2 = (f_k_small[htr2] - pbwt_small_V[f_k_small[htr2]]);
-			int g_dash2 = (g_k_small[htr2] - pbwt_small_V[g_k_small[htr2]]);
-
-			if (g_dash2 <= f_dash2)
-			{
-				f_dash2 = 0;
-				g_dash2 = ref_rac_l;
-				last_reset[htr2] = k;
-				++counter_rare_restarts;
-			}
-			pbwt_small_index[htr2] = small_idx2;
-			f_k_small[htr2] = f_dash2;
-			g_k_small[htr2] = g_dash2;
-			++id_rare;
-		}
-		++id_rare;
-	}
-
-	while (id_rare<n_tar_rare)
+	int id_rare=0;
+	for (int j=0; j<SvarTar[k].size(); ++j)
 	{
-		const int htr2 = rareTarHaps[id_rare];
-		const int small_idx2 = pbwt_small_index[htr2] - pbwt_small_V[pbwt_small_index[htr2]];
-		int f_dash2 = (f_k_small[htr2] - pbwt_small_V[f_k_small[htr2]]);
-		int g_dash2 = (g_k_small[htr2] - pbwt_small_V[g_k_small[htr2]]);
-
-		if (g_dash2 <= f_dash2)
-		{
-			f_dash2 = 0;
-			g_dash2 = ref_rac_l;
-			last_reset[htr2] = k;
-			++counter_rare_restarts;
-		}
-		pbwt_small_index[htr2] = small_idx2;
-		f_k_small[htr2] = f_dash2;
-		g_k_small[htr2] = g_dash2;
+		const int htr = SvarTar[k][j];
+		last_rare[htr] = k;
+		update(htr, minor_alt);
+		while(rareTarHaps[id_rare]<htr) update(rareTarHaps[id_rare++], !minor_alt);
 		++id_rare;
 	}
+	while (id_rare<n_tar_rare) update(rareTarHaps[id_rare++], !minor_alt);
 }
 
 void haplotype_set::init_common(const int k, const int l, const int prev_ref_rac_l_com)
