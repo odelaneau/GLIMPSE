@@ -132,10 +132,10 @@ void haplotype_set::initRareTar(const genotype_set & G, const variant_map& M) {
 		{
 			if (flat[v]) continue;
 
-			const int maj_gt = 2*major_alleles[v];
+			const int maj_gt = ploidy*major_alleles[v];	//GL index of the major allele: 0 or 2 (diploid), 0 or 1 (haploid)
 			if (!flag_common[v] && !M.vec_pos[v]->LQ)
 			{
-				if (gls[ploidyP1*v+1] <= gls[ploidyP1*v+maj_gt] || gls[ploidyP1*v+2-maj_gt] <=  gls[ploidyP1*v+maj_gt])
+				if ((ploidy > 1 && gls[ploidyP1*v+1] <= gls[ploidyP1*v+maj_gt]) || gls[ploidyP1*v+ploidy-maj_gt] <= gls[ploidyP1*v+maj_gt])
 				{
 					counter_tot++;
 					//let's perform calling
@@ -147,19 +147,25 @@ void haplotype_set::initRareTar(const genotype_set & G, const variant_map& M) {
 					tmp[0] /= sum;
 					tmp[1] /= sum;
 					tmp[2] /= sum;
-					//TODO //FIXME ploidy=1?
 					const float af = M.vec_pos[v]->calt *1.0 / n_ref_haps;
-
-					tmp[0] *= (1.0f-af)*(1.0f-af);
-					tmp[1] *= 2.0f*af*(1.0f-af);
-					tmp[2] *= (af * af);
+					if (ploidy > 1)
+					{
+						tmp[0] *= (1.0f-af)*(1.0f-af);
+						tmp[1] *= 2.0f*af*(1.0f-af);
+						tmp[2] *= (af * af);
+					}
+					else
+					{
+						tmp[0] *= 1.0f-af;
+						tmp[1] *= af;
+					}
 
 					sum = tmp[0] + tmp[1] + tmp[2];
 					tmp[0] /= sum;
 					tmp[1] /= sum;
 					tmp[2] /= sum;
 
-					if ((tmp[1] + tmp[2-maj_gt] > tmp[maj_gt])) SindTarGL[i].push_back(v);
+					if ((ploidy > 1 ? tmp[1] + tmp[2-maj_gt] : tmp[1-maj_gt]) > tmp[maj_gt]) SindTarGL[i].push_back(v);
 				}
 			}
 		}

@@ -9,6 +9,7 @@ All notable changes to this project are documented in this file.
 
 ### Fixes
 
+* GLIMPSE2_phase: for haploid samples, the initial state selection read the genotype likelihoods as if they were diploid (the next site's REF likelihood, or past the end of the sample at the last site), so most of the rare sites it picks the initial states from were wrong. Only the states of the first iteration are affected. Diploid samples are unchanged.
 * GLIMPSE2_concordance: with several `--min-tar-gp` values and no `--samples` file, every threshold after the first stopped with `Duplicate sample name` (a regression in 2.1.0, [#353](https://github.com/odelaneau/GLIMPSE/issues/353)). Results for the first threshold, and runs with `--samples`, were not affected.
 
 ## v2.1.0
